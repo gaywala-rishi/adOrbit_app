@@ -10,6 +10,7 @@ class SecureStorageService {
   static const String _keyScreenName = 'screen_name';
   static const String _keyVenueName = 'venue_name';
   static const String _keyVenueAddress = 'venue_address';
+  static const String _keyScreenOrientation = 'screen_orientation';
 
   static const String _keySyncedLogsCount = 'synced_logs_count';
 
@@ -33,7 +34,16 @@ class SecureStorageService {
     await _storage.delete(key: _keyScreenName);
     await _storage.delete(key: _keyVenueName);
     await _storage.delete(key: _keyVenueAddress);
+    await _storage.delete(key: _keyScreenOrientation);
     await clearSyncedLogsCount();
+  }
+
+  Future<void> saveScreenOrientation(String orientation) async {
+    await _storage.write(key: _keyScreenOrientation, value: orientation);
+  }
+
+  Future<String?> getScreenOrientation() async {
+    return await _storage.read(key: _keyScreenOrientation);
   }
 
   Future<void> saveScreenDetails(String name, String venue, String address) async {

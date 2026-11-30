@@ -1,6 +1,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:socket_io_client/socket_io_client.dart' as io;
 import '../network/dio_client.dart';
+import 'orientation_service.dart';
+import 'screen_update_notifier.dart';
+import 'secure_storage_service.dart';
 
 class SocketService {
   static final SocketService _instance = SocketService._internal();
@@ -8,6 +11,8 @@ class SocketService {
   SocketService._internal();
 
   io.Socket? _socket;
+  String? _activeToken;
+  final Map<String, Map<String, dynamic>> _lastPlaybackByRegion = {};
 
   // Check if socket client is connected
   bool get isConnected => _socket?.connected ?? false;
@@ -15,11 +20,12 @@ class SocketService {
   // Dynamic listeners for quick action callbacks
   Function()? _onSyncCommand;
   Function()? _onRebootCommand;
+  Function(Map<String, dynamic> data)? _onScreenUpdated;
 
   // Initialize pairing WebSocket (unauthenticated session)
   void initPairingSocket({
     required String serialNumber,
-    required Function(String screenId, String token) onPaired,
+    required Function(String screenId, String token, String? orientation) onPaired,
   }) {
     _cleanup();
 
@@ -45,8 +51,9 @@ class SocketService {
       if (data is Map) {
         final screenId = data['screenId']?.toString();
         final token = data['screenToken']?.toString();
+        final orientation = data['orientation']?.toString();
         if (screenId != null && token != null) {
-          onPaired(screenId, token);
+          onPaired(screenId, token, orientation);
         }
       }
     });
@@ -63,11 +70,24 @@ class SocketService {
     required String token,
     Function()? onSyncCommand,
     Function()? onRebootCommand,
+    Function(Map<String, dynamic> data)? onScreenUpdated,
   }) {
+    if (_socket != null && _activeToken == token) {
+      _onSyncCommand = onSyncCommand ?? _onSyncCommand;
+      _onRebootCommand = onRebootCommand ?? _onRebootCommand;
+      _onScreenUpdated = onScreenUpdated ?? _onScreenUpdated;
+      if (!_socket!.connected) {
+        _socket!.connect();
+      }
+      return;
+    }
+
     _cleanup();
 
+    _activeToken = token;
     _onSyncCommand = onSyncCommand;
     _onRebootCommand = onRebootCommand;
+    _onScreenUpdated = onScreenUpdated;
 
     final String baseUrl = DioClient.activeBaseUrl.replaceAll('/api/v1', '');
     debugPrint('[SocketService] Connecting authenticated socket to $baseUrl...');
@@ -84,6 +104,9 @@ class SocketService {
 
     _socket!.onConnect((_) {
       debugPrint('[SocketService] Authenticated socket connected.');
+      for (final entry in _lastPlaybackByRegion.values) {
+        _socket!.emit('screen:playback', entry);
+      }
     });
 
     // Handle Quick Action: Ping
@@ -127,6 +150,46 @@ class SocketService {
       }
     });
 
+    // Handle Admin Screen Update
+    _socket!.on('screen:updated', (data) async {
+      debugPrint('[SocketService] Received screen:updated event: $data');
+      if (data is Map) {
+        final payload = Map<String, dynamic>.from(data);
+
+        final rawOrientation = OrientationService.extractFromPayload(payload);
+        if (rawOrientation != null) {
+          await OrientationService.applyOrientation(rawOrientation);
+        }
+
+        final screenName = payload['screenName']?.toString();
+        final venue = payload['venue'];
+        if (screenName != null || venue is Map) {
+          final secureStorage = SecureStorageService();
+          final existing = await secureStorage.getScreenDetails();
+          final venueMap =
+              venue is Map ? Map<String, dynamic>.from(venue) : <String, dynamic>{};
+          final nextScreenName = screenName ?? existing['screenName']!;
+          final nextVenueName =
+              venueMap['name']?.toString() ?? existing['venueName']!;
+          final address = venueMap['address']?.toString() ?? '';
+          final city = venueMap['city']?.toString() ?? '';
+          final combinedAddress = [address, city]
+              .where((part) => part.trim().isNotEmpty)
+              .join(', ');
+          await secureStorage.saveScreenDetails(
+            nextScreenName,
+            nextVenueName,
+            combinedAddress.isNotEmpty
+                ? combinedAddress
+                : existing['venueAddress']!,
+          );
+        }
+
+        ScreenUpdateNotifier.notify(payload);
+        _onScreenUpdated?.call(payload);
+      }
+    });
+
     _socket!.onDisconnect((_) {
       debugPrint('[SocketService] Authenticated socket disconnected');
     });
@@ -144,6 +207,36 @@ class SocketService {
     }
   }
 
+  // Stream currently playing and next-up content per region over WebSocket
+  void emitPlaybackState({
+    required String regionId,
+    required String contentId,
+    String? campaignId,
+    String? scheduleId,
+    String? nextContentId,
+    String? nextCampaignId,
+    int? durationSeconds,
+    int? playlistIndex,
+  }) {
+    final payload = <String, dynamic>{
+      'regionId': regionId,
+      'contentId': contentId,
+      if (campaignId != null && campaignId.isNotEmpty) 'campaignId': campaignId,
+      if (scheduleId != null && scheduleId.isNotEmpty) 'scheduleId': scheduleId,
+      if (nextContentId != null && nextContentId.isNotEmpty)
+        'nextContentId': nextContentId,
+      if (nextCampaignId != null && nextCampaignId.isNotEmpty)
+        'nextCampaignId': nextCampaignId,
+      if (durationSeconds != null) 'durationSeconds': durationSeconds,
+      if (playlistIndex != null) 'playlistIndex': playlistIndex,
+      'startedAt': DateTime.now().toUtc().toIso8601String(),
+    };
+    _lastPlaybackByRegion[regionId] = payload;
+    if (_socket != null && _socket!.connected) {
+      _socket!.emit('screen:playback', payload);
+    }
+  }
+
   // Close and cleanup socket connections
   void dispose() {
     _cleanup();
@@ -155,8 +248,10 @@ class SocketService {
       _socket!.disconnect();
       _socket!.close();
       _socket = null;
+      _activeToken = null;
       _onSyncCommand = null;
       _onRebootCommand = null;
+      _onScreenUpdated = null;
       debugPrint('[SocketService] Disconnected and cleaned up.');
     }
   }

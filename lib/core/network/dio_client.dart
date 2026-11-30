@@ -10,7 +10,7 @@ class DioClient {
   static const bool useMock = bool.fromEnvironment('USE_MOCK', defaultValue: false);
 
   // Environment-based backend URL configuration (configured dynamically via env.json)
-  static const String activeBaseUrl = String.fromEnvironment('BACKEND_URL', defaultValue: 'https://api.adscreen.in/api/v1');
+  static const String activeBaseUrl = String.fromEnvironment('BACKEND_URL', defaultValue: 'http://192.168.1.66:3000/api/v1');
 
   DioClient() {
     _dio = Dio(

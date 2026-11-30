@@ -1,22 +1,20 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'presentation/screens/splash_screen.dart';
+import 'presentation/widgets/orientation_fallback_wrapper.dart';
 import 'core/services/background_service_manager.dart';
+import 'core/services/orientation_service.dart';
 import 'data/local/isar_database_manager.dart';
 
 final RouteObserver<PageRoute> routeObserver = RouteObserver<PageRoute>();
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  
-  // Enforce Landscape Orientation
-  await SystemChrome.setPreferredOrientations([
-    DeviceOrientation.landscapeLeft,
-    DeviceOrientation.landscapeRight,
-  ]);
-  
+
   // Initialize Local Database
   await IsarDatabaseManager.init();
+
+  // Apply persisted screen orientation (defaults to landscape when absent)
+  await OrientationService.initFromStorage();
 
   // Initialize Background Service
   await BackgroundServiceManager.initializeService();
@@ -36,6 +34,9 @@ class MyApp extends StatelessWidget {
         brightness: Brightness.dark,
         primarySwatch: Colors.blue,
         useMaterial3: true,
+      ),
+      builder: (context, child) => OrientationFallbackWrapper(
+        child: child ?? const SizedBox.shrink(),
       ),
       navigatorObservers: [routeObserver],
       home: const SplashScreen(),

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -11,6 +12,9 @@ import '../../domain/models/playlist_content.dart';
 import '../../data/local/isar_database_manager.dart';
 import '../widgets/multi_zone_presenter.dart';
 import '../widgets/diagnostics_hud.dart';
+import '../widgets/system_marketing_video_player.dart';
+import '../../core/services/orientation_service.dart';
+import '../../core/services/playing_content_notifier.dart';
 import '../../core/services/socket_service.dart';
 import '../../core/services/playlist_update_notifier.dart';
 import '../../data/remote/asset_download_manager.dart';
@@ -33,11 +37,16 @@ class _PlayerScreenState extends State<PlayerScreen> {
   bool _isRebooting = false;
 
   int _playlistVersion = 0;
+  String? _lastScheduleFingerprint;
+  Timer? _syncTimer;
 
   @override
   void initState() {
     super.initState();
     _fetchContent();
+    _syncTimer = Timer.periodic(const Duration(seconds: 60), (_) {
+      _fetchContent();
+    });
     PlaylistUpdateNotifier.notifier.addListener(_onPlaylistUpdated);
   }
 
@@ -49,6 +58,40 @@ class _PlayerScreenState extends State<PlayerScreen> {
       if (_error != null || _layout == null) {
         _fetchContent();
       }
+    }
+  }
+
+  Future<void> _ensureAuthenticatedSocket(SecureStorageService secureStorage) async {
+    final token = await secureStorage.getScreenToken();
+    if (token != null) {
+      SocketService().initAuthenticatedSocket(
+        token: token,
+        onSyncCommand: () {
+          debugPrint('[PlayerScreen] WebSocket command: SYNC content');
+          _fetchContent();
+        },
+        onRebootCommand: () {
+          debugPrint('[PlayerScreen] WebSocket command: REBOOT device');
+          _simulateReboot();
+        },
+        onScreenUpdated: (data) async {
+          debugPrint('[PlayerScreen] WebSocket event: screen:updated ($data)');
+          if (data['status']?.toString() == 'inactive') {
+            SocketService().dispose();
+            await AssetDownloadManager.clearAllCachedAssets();
+            await IsarDatabaseManager.clearDatabase();
+            await secureStorage.clearCredentials();
+            await OrientationService.resetToDefault();
+            if (mounted) {
+              Navigator.of(context).pushReplacement(
+                MaterialPageRoute(builder: (_) => const ProvisioningScreen()),
+              );
+            }
+            return;
+          }
+          _fetchContent();
+        },
+      );
     }
   }
 
@@ -66,6 +109,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
         return;
       }
 
+      await _ensureAuthenticatedSocket(secureStorage);
+
       final screenId = await secureStorage.getScreenId() ?? 'MOCK-ID';
       final response = await _dioClient.dio.get('/android/screens/$screenId/content');
       if (response.statusCode == 200) {
@@ -76,16 +121,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
         }
       }
     } on DioException catch (e) {
-      // Offline fallback: try loading from cache
-      final cachedJson = await secureStorage.getCachedLayout();
-      if (cachedJson != null) {
-        debugPrint('[PlayerScreen] Offline mode: loading cached layout configuration');
-        await _parseAndDisplaySchedule(cachedJson, secureStorage);
-        return;
-      }
-
       if (e.response?.statusCode == 401 || e.response?.statusCode == 403 || e.response?.statusCode == 404) {
+        SocketService().dispose();
         await secureStorage.clearCredentials();
+        await OrientationService.resetToDefault();
         if (mounted) {
           Navigator.of(context).pushReplacement(
             MaterialPageRoute(builder: (_) => const ProvisioningScreen()),
@@ -93,25 +132,55 @@ class _PlayerScreenState extends State<PlayerScreen> {
         }
         return;
       }
+
+      // Offline fallback: try loading from cache
+      final cachedJson = await secureStorage.getCachedLayout();
+      if (cachedJson != null) {
+        debugPrint('[PlayerScreen] Offline mode: loading cached layout configuration');
+        await _parseAndDisplaySchedule(cachedJson, secureStorage);
+        return;
+      }
       
       if (e.type == DioExceptionType.receiveTimeout || e.type == DioExceptionType.connectionTimeout) {
-        setState(() {
-          _error = "No campaign assigned or connection timed out.";
-          _isLoading = false;
-        });
+        debugPrint('[PlayerScreen] Network timeout while fetching content: $e');
+        if (mounted) {
+          setState(() {
+            _error = "No campaign assigned or connection timed out.";
+            _isLoading = false;
+          });
+        }
         return;
       }
 
-      setState(() {
-        _error = e.toString();
-        _isLoading = false;
-      });
+      debugPrint('[PlayerScreen] Content fetch error: $e');
+      if (mounted) {
+        setState(() {
+          _error = e.toString();
+          _isLoading = false;
+        });
+      }
     } catch (e) {
-      setState(() {
-        _error = e.toString();
-        _isLoading = false;
-      });
+      debugPrint('[PlayerScreen] Unexpected content parse/load error: $e');
+      if (mounted) {
+        setState(() {
+          _error = e.toString();
+          _isLoading = false;
+        });
+      }
     }
+  }
+
+  Future<void> _activateMarketingFallback({String reason = "No campaigns assigned"}) async {
+    await IsarDatabaseManager.updatePlaylist([]);
+    PlayingContentNotifier.notifier.value = <String, ActivePlayingItem>{};
+    AssetDownloadManager().syncSystemAssets();
+    _lastScheduleFingerprint = null;
+    if (!mounted) return;
+    setState(() {
+      _layout = null;
+      _error = reason;
+      _isLoading = false;
+    });
   }
 
   Future<void> _parseAndDisplaySchedule(Map<String, dynamic> responseData, SecureStorageService secureStorage) async {
@@ -125,23 +194,55 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
 
     if (schedule == null) {
-      setState(() {
-        _error = "No campaigns assigned";
-        _isLoading = false;
-      });
+      final rawOrientation = OrientationService.extractFromPayload(responseData);
+      await OrientationService.applyOrientation(rawOrientation);
+      await _activateMarketingFallback();
       return;
     }
 
-    // 1. Parse Layout
+    // 1. Parse Layout and apply screen/layout orientation (defaults to landscape when absent)
     final layout = LayoutConfig.fromJson(schedule['layout'] as Map<String, dynamic>);
-    
+    final rawOrientation =
+        OrientationService.extractFromPayload(responseData) ?? layout.orientation;
+    await OrientationService.applyOrientation(rawOrientation);
+
+    // Build a deterministic fingerprint so periodic syncs don't restart videos unnecessarily
+    final scheduleId = schedule['scheduleId']?.toString();
+    final regionsData = schedule['regionsData'] as Map<String, dynamic>? ?? {};
+    final fpBuffer = StringBuffer()
+      ..write(scheduleId ?? '')
+      ..write('|')
+      ..write(layout.id)
+      ..write('|')
+      ..write(rawOrientation);
+    final sortedRegionKeys = regionsData.keys.toList()..sort();
+    for (final regionId in sortedRegionKeys) {
+      final regionObj = regionsData[regionId];
+      if (regionObj is Map<String, dynamic> && regionObj.containsKey('items')) {
+        final list = regionObj['items'] as List? ?? [];
+        fpBuffer.write('|$regionId:');
+        for (final item in list) {
+          fpBuffer.write(
+            '${item['contentId']}:${item['campaignId'] ?? ''}:${item['durationSeconds'] ?? ''}:${item['url'] ?? ''},',
+          );
+        }
+      }
+    }
+    final nextFingerprint = fpBuffer.toString();
+
+    if (_lastScheduleFingerprint == nextFingerprint &&
+        _layout != null &&
+        _error == null) {
+      await _ensureAuthenticatedSocket(secureStorage);
+      return;
+    }
+    _lastScheduleFingerprint = nextFingerprint;
+
     // 2. Parse and Save Playlists to Isar, preserving cached flags
     final existingContents = await IsarDatabaseManager.getAllContents();
     final existingMap = {for (var c in existingContents) c.contentId: c};
 
-    final scheduleId = schedule['scheduleId']?.toString();
     List<PlaylistContent> allContents = [];
-    final regionsData = schedule['regionsData'] as Map<String, dynamic>? ?? {};
     
     regionsData.forEach((regionId, regionObj) {
       if (regionObj is Map<String, dynamic> && regionObj.containsKey('items')) {
@@ -166,24 +267,15 @@ class _PlayerScreenState extends State<PlayerScreen> {
       }
     });
 
+    if (allContents.isEmpty) {
+      await _activateMarketingFallback();
+      return;
+    }
+
     await IsarDatabaseManager.updatePlaylist(allContents);
     AssetDownloadManager().syncAssets();
 
-    // Initialize authenticated WebSocket to listen for incoming admin commands (Ping, Sync, Reboot)
-    final token = await secureStorage.getScreenToken();
-    if (token != null) {
-      SocketService().initAuthenticatedSocket(
-        token: token,
-        onSyncCommand: () {
-          debugPrint('[PlayerScreen] WebSocket command: SYNC content');
-          _fetchContent();
-        },
-        onRebootCommand: () {
-          debugPrint('[PlayerScreen] WebSocket command: REBOOT device');
-          _simulateReboot();
-        },
-      );
-    }
+    await _ensureAuthenticatedSocket(secureStorage);
 
     setState(() {
       _layout = layout;
@@ -212,6 +304,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   @override
   void dispose() {
+    _syncTimer?.cancel();
     PlaylistUpdateNotifier.notifier.removeListener(_onPlaylistUpdated);
     SocketService().dispose();
     super.dispose();
@@ -262,8 +355,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
                       ],
                     ),
                   )
-                : _error != null
-                    ? Center(child: Text('$_error', style: const TextStyle(color: Colors.white)))
+                : _layout == null
+                    ? SystemMarketingVideoPlayer(isMuted: widget.isMuted)
                     : MultiZonePresenter(
                         key: ValueKey(_playlistVersion), 
                         layout: _layout!,
@@ -277,19 +370,18 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   child: SafeArea(
                     child: Container(
                       decoration: BoxDecoration(
-                        color: Colors.black45,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: Colors.white12),
+                        color: const Color(0xCC000000),
+                        borderRadius: BorderRadius.circular(30),
+                        border: Border.all(color: Colors.white24, width: 1.5),
+                        boxShadow: const [
+                          BoxShadow(color: Colors.black87, blurRadius: 10, spreadRadius: 1),
+                        ],
                       ),
-                      child: ClipOval(
-                        child: BackdropFilter(
-                          filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
-                          child: IconButton(
-                            icon: const Icon(Icons.arrow_back, color: Colors.white70, size: 20),
-                            tooltip: 'Exit Fullscreen',
-                            onPressed: () => Navigator.of(context).pop(),
-                          ),
-                        ),
+                      child: IconButton(
+                        icon: const Icon(Icons.arrow_back, color: Colors.white, size: 22),
+                        tooltip: 'Exit Fullscreen',
+                        padding: const EdgeInsets.all(12),
+                        onPressed: () => Navigator.of(context).pop(),
                       ),
                     ),
                   ),

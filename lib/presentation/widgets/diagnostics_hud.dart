@@ -2,6 +2,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import '../../core/services/device_info_service.dart';
+import '../../core/services/orientation_service.dart';
+import '../../core/services/playing_content_notifier.dart';
+import '../../core/services/screen_update_notifier.dart';
 import '../../core/services/secure_storage_service.dart';
 import '../../data/local/isar_database_manager.dart';
 import '../../data/local/metrics_buffer_manager.dart';
@@ -55,6 +58,42 @@ class _DiagnosticsHUDState extends State<DiagnosticsHUD> with SingleTickerProvid
     _loadStaticInfo();
     _startVitalsLoop();
     _initConnectivity();
+    ScreenUpdateNotifier.notifier.addListener(_onScreenUpdated);
+  }
+
+  void _onScreenUpdated() {
+    final payload = ScreenUpdateNotifier.notifier.value;
+    if (!mounted || payload == null) return;
+
+    final nextScreenName = payload['screenName']?.toString();
+    final venue = payload['venue'];
+    String? nextVenueName;
+    String? nextVenueAddress;
+    if (venue is Map) {
+      nextVenueName = venue['name']?.toString();
+      final address = venue['address']?.toString() ?? '';
+      final city = venue['city']?.toString() ?? '';
+      final combined = [address, city]
+          .where((part) => part.trim().isNotEmpty)
+          .join(', ');
+      if (combined.isNotEmpty) {
+        nextVenueAddress = combined;
+      }
+    }
+
+    setState(() {
+      if (nextScreenName != null && nextScreenName.isNotEmpty) {
+        _screenName = nextScreenName;
+      }
+      if (nextVenueName != null && nextVenueName.isNotEmpty) {
+        _venueName = nextVenueName;
+      }
+      if (nextVenueAddress != null) {
+        _venueAddress = nextVenueAddress;
+      }
+    });
+
+    _loadStaticInfo();
   }
 
   Future<void> _loadStaticInfo() async {
@@ -91,6 +130,10 @@ class _DiagnosticsHUDState extends State<DiagnosticsHUD> with SingleTickerProvid
             }
             // Save updated details to cache
             await secureStorage.saveScreenDetails(screenName, venueName, venueAddress);
+            final orientation = OrientationService.extractFromPayload(
+              data is Map<String, dynamic> ? data : <String, dynamic>{},
+            );
+            await OrientationService.applyOrientation(orientation);
           }
         }
       } catch (e) {
@@ -165,13 +208,14 @@ class _DiagnosticsHUDState extends State<DiagnosticsHUD> with SingleTickerProvid
 
   @override
   void dispose() {
+    ScreenUpdateNotifier.notifier.removeListener(_onScreenUpdated);
     _tabController.dispose();
     _vitalsTimer?.cancel();
     _connectivitySubscription?.cancel();
     super.dispose();
   }
 
-  Future<void> _syncAllData() async {
+  Future<void> _syncAllData({bool forceRefreshMedia = false}) async {
     if (_isSyncing) return;
     if (_connectivityResult == ConnectivityResult.none) {
       debugPrint('[DiagnosticsHUD] Sync skipped: Network is offline');
@@ -198,6 +242,10 @@ class _DiagnosticsHUDState extends State<DiagnosticsHUD> with SingleTickerProvid
           if (responseData is Map<String, dynamic>) {
             await secureStorage.saveCachedLayout(responseData);
 
+            final rawOrientation =
+                OrientationService.extractFromPayload(responseData);
+            await OrientationService.applyOrientation(rawOrientation);
+
             // Extract schedule data
             Map<String, dynamic>? schedule;
             if (responseData.containsKey('data') && responseData['data'] is Map<String, dynamic> && responseData['data'].containsKey('schedule')) {
@@ -208,10 +256,16 @@ class _DiagnosticsHUDState extends State<DiagnosticsHUD> with SingleTickerProvid
               schedule = responseData;
             }
 
-             if (schedule != null) {
+            // On manual sync, remove all previously downloaded media before re-caching active campaign & system media
+            if (forceRefreshMedia) {
+              await AssetDownloadManager.clearAllCachedAssets();
+            }
+
+            if (schedule != null) {
               // 3. Save layout configuration & playlists
-              final existingContents = await IsarDatabaseManager.getAllContents();
-              final existingMap = {for (var c in existingContents) c.contentId: c};
+              final existingMap = forceRefreshMedia
+                  ? <String, PlaylistContent>{}
+                  : {for (var c in await IsarDatabaseManager.getAllContents()) c.contentId: c};
 
               final scheduleId = schedule['scheduleId']?.toString();
               List<PlaylistContent> allContents = [];
@@ -226,8 +280,8 @@ class _DiagnosticsHUDState extends State<DiagnosticsHUD> with SingleTickerProvid
                     final existing = existingMap[contentId];
 
                     final isYoutube = item['contentType']?.toString() == 'youtube_url';
-                    final isDownloaded = isYoutube ? false : (existing?.isDownloaded ?? false);
-                    final localPath = isYoutube ? null : existing?.localPath;
+                    final isDownloaded = (forceRefreshMedia || isYoutube) ? false : (existing?.isDownloaded ?? false);
+                    final localPath = (forceRefreshMedia || isYoutube) ? null : existing?.localPath;
 
                     allContents.add(PlaylistContent(
                       contentId: contentId,
@@ -249,8 +303,15 @@ class _DiagnosticsHUDState extends State<DiagnosticsHUD> with SingleTickerProvid
               await IsarDatabaseManager.updatePlaylist(allContents);
               PlaylistUpdateNotifier.notify();
 
-              // Trigger actual asset downloading in the background
+              // Trigger actual asset downloading in the background (also caches system marketing videos)
               AssetDownloadManager().syncAssets();
+            } else {
+              await IsarDatabaseManager.updatePlaylist([]);
+              PlayingContentNotifier.notifier.value = <String, ActivePlayingItem>{};
+              PlaylistUpdateNotifier.notify();
+              AssetDownloadManager().syncSystemAssets(
+                forceRefresh: forceRefreshMedia,
+              );
             }
           }
         }
@@ -308,10 +369,13 @@ class _DiagnosticsHUDState extends State<DiagnosticsHUD> with SingleTickerProvid
       return _buildMainHUDContent();
     }
 
+    final size = MediaQuery.of(context).size;
+    final isPortrait = size.height > size.width;
+
     return Center(
       child: Container(
-        width: MediaQuery.of(context).size.width * 0.9,
-        height: MediaQuery.of(context).size.height * 0.8,
+        width: size.width * (isPortrait ? 0.94 : 0.9),
+        height: size.height * (isPortrait ? 0.85 : 0.8),
         decoration: BoxDecoration(
           color: const Color(0xFF020810).withValues(alpha: 0.9),
           borderRadius: BorderRadius.circular(24),
@@ -348,40 +412,54 @@ class _DiagnosticsHUDState extends State<DiagnosticsHUD> with SingleTickerProvid
   }
 
   Widget _buildHeader() {
+    final isNarrow = MediaQuery.of(context).size.width < 520;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+      padding: EdgeInsets.symmetric(
+        horizontal: isNarrow ? 16 : 24,
+        vertical: isNarrow ? 14 : 20,
+      ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'AdScreen DOOH Control Console',
-                style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 4),
-              Row(
-                children: [
-                  Container(
-                    width: 8,
-                    height: 8,
-                    decoration: const BoxDecoration(color: Colors.green, shape: BoxShape.circle),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'AdScreen DOOH Control Console',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: isNarrow ? 16 : 20,
+                    fontWeight: FontWeight.bold,
                   ),
-                  const SizedBox(width: 8),
-                  const Text(
-                    'Uptime: 24/7 Simulator Supervisor Engine',
-                    style: TextStyle(color: Colors.green, fontSize: 12),
-                  ),
-                ],
-              ),
-            ],
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    Container(
+                      width: 8,
+                      height: 8,
+                      decoration: const BoxDecoration(color: Colors.green, shape: BoxShape.circle),
+                    ),
+                    const SizedBox(width: 8),
+                    const Expanded(
+                      child: Text(
+                        'Uptime: 24/7 Simulator Supervisor Engine',
+                        style: TextStyle(color: Colors.green, fontSize: 12),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
           Row(
             children: [
               IconButton(
                 tooltip: 'Sync Offline Data',
-                onPressed: _isSyncing ? null : _syncAllData,
+                onPressed: _isSyncing ? null : () => _syncAllData(forceRefreshMedia: true),
                 icon: _isSyncing 
                     ? const SizedBox(
                         width: 20,
@@ -406,12 +484,15 @@ class _DiagnosticsHUDState extends State<DiagnosticsHUD> with SingleTickerProvid
   }
 
   Widget _buildTabBar() {
+    final isNarrow = MediaQuery.of(context).size.width < 520;
     return Container(
       decoration: const BoxDecoration(
         border: Border(bottom: BorderSide(color: Colors.white10)),
       ),
       child: TabBar(
         controller: _tabController,
+        isScrollable: isNarrow,
+        tabAlignment: isNarrow ? TabAlignment.start : TabAlignment.fill,
         labelColor: Colors.cyanAccent,
         unselectedLabelColor: Colors.white54,
         indicatorColor: Colors.cyanAccent,
@@ -475,6 +556,7 @@ class _DiagnosticsHUDState extends State<DiagnosticsHUD> with SingleTickerProvid
                   await IsarDatabaseManager.clearDatabase();
 
                   await secureStorage.clearCredentials();
+                  await OrientationService.resetToDefault();
 
                   if (mounted) {
                     // Dismiss loading dialog
@@ -520,20 +602,33 @@ class _DiagnosticsHUDState extends State<DiagnosticsHUD> with SingleTickerProvid
   }
 
   Widget _buildSyncTab() {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(24.0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text('Offline-First Sync Engine', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 24),
-          Row(
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isNarrow = constraints.maxWidth < 380;
+        return SingleChildScrollView(
+          padding: EdgeInsets.all(isNarrow ? 16.0 : 24.0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _buildCampaignDiffButton(),
-              const SizedBox(width: 16),
-              _buildConnectionStatusCard(),
-            ],
-          ),
+              const Text('Offline-First Sync Engine', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 24),
+              if (isNarrow)
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _buildCampaignDiffButton(),
+                    const SizedBox(height: 12),
+                    _buildConnectionStatusCard(),
+                  ],
+                )
+              else
+                Row(
+                  children: [
+                    Expanded(child: _buildCampaignDiffButton()),
+                    const SizedBox(width: 16),
+                    Expanded(child: _buildConnectionStatusCard()),
+                  ],
+                ),
           const SizedBox(height: 32),
           Text('ROOM DATABASE CACHED CAMPAIGN CONTENT ($_cachedSchedules ITEMS)', style: TextStyle(color: Colors.blueAccent.withValues(alpha: 0.7), fontSize: 11, fontWeight: FontWeight.bold)),
           const SizedBox(height: 16),
@@ -548,19 +643,35 @@ class _DiagnosticsHUDState extends State<DiagnosticsHUD> with SingleTickerProvid
               ),
             )
           else
-            ..._cachedPlaylists.map((c) => Padding(
-              padding: const EdgeInsets.only(bottom: 12.0),
-              child: _buildScheduleItem(
-                c.contentId == 'MOCK-CAMPAIGN-AD' ? '🔥 Campaign Diff: Special Promo' : 'Playout Ad Content ${c.contentId}',
-                c.type.toUpperCase(),
-                '${c.durationSeconds}s',
-                regionId: c.regionId,
-                localPath: c.localPath,
-                isDownloaded: c.isDownloaded,
-              ),
-            )),
-        ],
-      ),
+            ValueListenableBuilder<Map<String, ActivePlayingItem>>(
+              valueListenable: PlayingContentNotifier.notifier,
+              builder: (context, activeMap, _) {
+                return Column(
+                  children: _cachedPlaylists.map((c) {
+                    final isPlaying =
+                        PlayingContentNotifier.isContentPlaying(c, activeMap);
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 12.0),
+                      child: _buildScheduleItem(
+                        c.contentId == 'MOCK-CAMPAIGN-AD'
+                            ? '🔥 Campaign Diff: Special Promo'
+                            : 'Playout Ad Content ${c.contentId}',
+                        c.type.toUpperCase(),
+                        '${c.durationSeconds}s',
+                        regionId: c.regionId,
+                        localPath: c.localPath,
+                        isDownloaded: c.isDownloaded,
+                        isPlaying: isPlaying,
+                      ),
+                    );
+                  }).toList(),
+                );
+              },
+            ),
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -575,31 +686,29 @@ class _DiagnosticsHUDState extends State<DiagnosticsHUD> with SingleTickerProvid
       text = 'Sync Campaign Diff';
     }
 
-    return Expanded(
-      child: InkWell(
-        onTap: _isSyncingDiff ? null : _triggerCampaignDiff,
-        borderRadius: BorderRadius.circular(8),
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
-          decoration: BoxDecoration(
-            color: color.withValues(alpha: 0.15),
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: color.withValues(alpha: 0.4)),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(_isSyncingDiff ? Icons.hourglass_empty : Icons.timelapse, color: color, size: 20),
-              const SizedBox(width: 10),
-              Flexible(
-                child: Text(
-                  text,
-                  style: TextStyle(color: color, fontSize: 13, fontWeight: FontWeight.bold),
-                  overflow: TextOverflow.ellipsis,
-                ),
+    return InkWell(
+      onTap: _isSyncingDiff ? null : _triggerCampaignDiff,
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.15),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: color.withValues(alpha: 0.4)),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(_isSyncingDiff ? Icons.hourglass_empty : Icons.timelapse, color: color, size: 20),
+            const SizedBox(width: 10),
+            Flexible(
+              child: Text(
+                text,
+                style: TextStyle(color: color, fontSize: 13, fontWeight: FontWeight.bold),
+                overflow: TextOverflow.ellipsis,
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -629,28 +738,26 @@ class _DiagnosticsHUDState extends State<DiagnosticsHUD> with SingleTickerProvid
         break;
     }
 
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.1),
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: color.withValues(alpha: 0.3)),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, color: color, size: 20),
-            const SizedBox(width: 10),
-            Flexible(
-              child: Text(
-                text,
-                style: TextStyle(color: color, fontSize: 13, fontWeight: FontWeight.w600),
-                overflow: TextOverflow.ellipsis,
-              ),
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: color.withValues(alpha: 0.3)),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(icon, color: color, size: 20),
+          const SizedBox(width: 10),
+          Flexible(
+            child: Text(
+              text,
+              style: TextStyle(color: color, fontSize: 13, fontWeight: FontWeight.w600),
+              overflow: TextOverflow.ellipsis,
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -846,13 +953,33 @@ class _DiagnosticsHUDState extends State<DiagnosticsHUD> with SingleTickerProvid
     required String regionId,
     String? localPath,
     required bool isDownloaded,
+    bool isPlaying = false,
   }) {
-    return Container(
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 250),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.03),
+        color: isPlaying
+            ? Colors.cyanAccent.withValues(alpha: 0.12)
+            : Colors.white.withValues(alpha: 0.03),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: isDownloaded ? Colors.cyanAccent.withValues(alpha: 0.15) : Colors.white10),
+        border: Border.all(
+          color: isPlaying
+              ? Colors.cyanAccent.withValues(alpha: 0.85)
+              : (isDownloaded
+                  ? Colors.cyanAccent.withValues(alpha: 0.15)
+                  : Colors.white10),
+          width: isPlaying ? 1.5 : 1.0,
+        ),
+        boxShadow: isPlaying
+            ? [
+                BoxShadow(
+                  color: Colors.cyanAccent.withValues(alpha: 0.18),
+                  blurRadius: 12,
+                  spreadRadius: 1,
+                ),
+              ]
+            : null,
       ),
       child: Row(
         children: [
@@ -860,7 +987,28 @@ class _DiagnosticsHUDState extends State<DiagnosticsHUD> with SingleTickerProvid
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold)),
+                Row(
+                  children: [
+                    if (isPlaying) ...[
+                      const Icon(
+                        Icons.play_circle_filled,
+                        color: Colors.cyanAccent,
+                        size: 16,
+                      ),
+                      const SizedBox(width: 6),
+                    ],
+                    Expanded(
+                      child: Text(
+                        title,
+                        style: TextStyle(
+                          color: isPlaying ? Colors.cyanAccent : Colors.white,
+                          fontSize: 14,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
                 const SizedBox(height: 6),
                 Text(
                   'Region: $regionId | Type: $category | Duration: $duration', 
@@ -878,21 +1026,45 @@ class _DiagnosticsHUDState extends State<DiagnosticsHUD> with SingleTickerProvid
             ),
           ),
           const SizedBox(width: 12),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            decoration: BoxDecoration(
-              color: isDownloaded ? Colors.green.withValues(alpha: 0.2) : Colors.orange.withValues(alpha: 0.2),
-              borderRadius: BorderRadius.circular(4),
-              border: Border.all(color: isDownloaded ? Colors.green : Colors.orange, width: 0.5),
-            ),
-            child: Text(
-              isDownloaded ? 'CACHED' : 'PENDING',
-              style: TextStyle(
-                color: isDownloaded ? Colors.greenAccent : Colors.orangeAccent,
-                fontSize: 9,
-                fontWeight: FontWeight.bold,
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              if (isPlaying) ...[
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: Colors.cyanAccent.withValues(alpha: 0.2),
+                    borderRadius: BorderRadius.circular(4),
+                    border: Border.all(color: Colors.cyanAccent, width: 0.75),
+                  ),
+                  child: const Text(
+                    'NOW PLAYING',
+                    style: TextStyle(
+                      color: Colors.cyanAccent,
+                      fontSize: 9,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 6),
+              ],
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: isDownloaded ? Colors.green.withValues(alpha: 0.2) : Colors.orange.withValues(alpha: 0.2),
+                  borderRadius: BorderRadius.circular(4),
+                  border: Border.all(color: isDownloaded ? Colors.green : Colors.orange, width: 0.5),
+                ),
+                child: Text(
+                  isDownloaded ? 'CACHED' : 'PENDING',
+                  style: TextStyle(
+                    color: isDownloaded ? Colors.greenAccent : Colors.orangeAccent,
+                    fontSize: 9,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
               ),
-            ),
+            ],
           ),
         ],
       ),

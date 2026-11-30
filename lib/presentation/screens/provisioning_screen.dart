@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'control_console_screen.dart';
+import '../../core/services/orientation_service.dart';
 import '../../core/services/secure_storage_service.dart';
 import '../../core/services/device_info_service.dart';
 import '../../core/network/dio_client.dart';
@@ -85,6 +86,7 @@ class _ProvisioningScreenState extends State<ProvisioningScreen> {
         if (isPaired) {
           final screenId = bodyData['screenId'].toString();
           final screenToken = bodyData['screenToken'].toString();
+          final orientation = OrientationService.extractFromPayload(bodyData);
           debugPrint('[ProvisioningScreen] Screen is ALREADY paired. Saving credentials - ID: $screenId');
           
           setState(() {
@@ -92,6 +94,7 @@ class _ProvisioningScreenState extends State<ProvisioningScreen> {
           });
           
           await _secureStorage.saveScreenCredentials(screenId, screenToken);
+          await OrientationService.applyOrientation(orientation);
 
           if (mounted) {
             Navigator.of(context).pushReplacement(
@@ -99,6 +102,7 @@ class _ProvisioningScreenState extends State<ProvisioningScreen> {
             );
           }
         } else {
+          await OrientationService.resetToDefault();
           final pCode = bodyData['pairingCode']?.toString() ?? '--- ---';
           final expiresInSeconds = (bodyData['expiresInSeconds'] as num?)?.toInt() ?? 600;
 
@@ -155,11 +159,12 @@ class _ProvisioningScreenState extends State<ProvisioningScreen> {
 
     _socketService.initPairingSocket(
       serialNumber: _serialNumber!,
-      onPaired: (screenId, token) async {
-        debugPrint('[ProvisioningScreen] Success! Pairing completed via WebSocket event. screenId: $screenId');
+      onPaired: (screenId, token, orientation) async {
+        debugPrint('[ProvisioningScreen] Success! Pairing completed via WebSocket event. screenId: $screenId, orientation: $orientation');
         try {
           await _secureStorage.saveScreenCredentials(screenId, token);
-          debugPrint('[ProvisioningScreen] Saved credentials successfully to secure storage.');
+          await OrientationService.applyOrientation(orientation);
+          debugPrint('[ProvisioningScreen] Saved credentials and applied orientation successfully.');
 
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
@@ -219,8 +224,10 @@ class _ProvisioningScreenState extends State<ProvisioningScreen> {
         
         final screenId = (bodyData['screenId'] ?? bodyData['id'])?.toString() ?? 'SCREEN-MANUAL-999';
         final screenToken = (bodyData['screenToken'] ?? bodyData['token'])?.toString() ?? 'mock-jwt-manual-token-abc-123';
+        final orientation = OrientationService.extractFromPayload(bodyData);
 
         await _secureStorage.saveScreenCredentials(screenId, screenToken);
+        await OrientationService.applyOrientation(orientation);
 
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'control_console_screen.dart';
 import 'provisioning_screen.dart';
+import '../../core/services/orientation_service.dart';
 import '../../core/services/secure_storage_service.dart';
 import '../../core/services/device_info_service.dart';
 import '../../core/network/dio_client.dart';
@@ -51,17 +52,22 @@ class _SplashScreenState extends State<SplashScreen> {
             bodyData['screenId'].toString(),
             bodyData['screenToken'].toString(),
           );
+          final orientation = OrientationService.extractFromPayload(bodyData);
+          await OrientationService.applyOrientation(orientation);
           isPaired = true;
         } else {
           await secureStorage.clearCredentials();
+          await OrientationService.resetToDefault();
           isPaired = false;
         }
       } else {
         isPaired = await secureStorage.hasCredentials();
+        await OrientationService.initFromStorage();
       }
     } catch (e) {
       debugPrint('Startup init screen check failed: $e. Falling back to local credentials.');
       isPaired = await secureStorage.hasCredentials();
+      await OrientationService.initFromStorage();
     }
 
     if (!mounted) return;

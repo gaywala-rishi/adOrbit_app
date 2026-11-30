@@ -1,14 +1,21 @@
 class LayoutConfig {
   final String id;
   final String name;
+  final String orientation;
   final List<LayoutRegion> regions;
 
-  LayoutConfig({required this.id, required this.name, required this.regions});
+  LayoutConfig({
+    required this.id,
+    required this.name,
+    this.orientation = 'landscape',
+    required this.regions,
+  });
 
   factory LayoutConfig.fromJson(Map<String, dynamic> json) {
     return LayoutConfig(
       id: json['id'],
       name: json['name'],
+      orientation: json['orientation']?.toString() ?? 'landscape',
       regions: (json['regions'] as List).map((r) => LayoutRegion.fromJson(r)).toList(),
     );
   }

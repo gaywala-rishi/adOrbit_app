@@ -18,6 +18,7 @@ class _ControlConsoleScreenState extends State<ControlConsoleScreen> {
   Timer? _vitalsTimer;
   Map<String, dynamic>? _vitals;
   bool _isFullscreen = false;
+  bool _isMuted = false;
   final GlobalKey _playerKey = GlobalKey();
 
   @override
@@ -45,6 +46,9 @@ class _ControlConsoleScreenState extends State<ControlConsoleScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final size = MediaQuery.of(context).size;
+    final isPortrait = size.height > size.width;
+
     return KeyboardListener(
       focusNode: FocusNode(),
       autofocus: true,
@@ -65,114 +69,207 @@ class _ControlConsoleScreenState extends State<ControlConsoleScreen> {
                 ? Positioned.fill(
                     child: PlayerScreen(
                       key: _playerKey,
-                      isMuted: true,
+                      isMuted: _isMuted,
                     ),
                   )
-                : Row(
-                    children: [
-                      // Left Side: Playout Port (Simulated Preview - Matched to Image 2)
-                      Expanded(
-                        flex: 5,
-                        child: Container(
-                          padding: const EdgeInsets.all(24),
-                          decoration: const BoxDecoration(
-                            border: Border(right: BorderSide(color: Colors.white10)),
+                : isPortrait
+                    ? Column(
+                        children: [
+                          Expanded(
+                            flex: 5,
+                            child: _buildPlayoutPortPanel(isPortrait: true),
                           ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  const Expanded(
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          'AdScreen Playout Port',
-                                          style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold),
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                        Text(
-                                          'Simulated Android TV physical display output',
-                                          style: TextStyle(color: Colors.grey, fontSize: 12),
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  ElevatedButton.icon(
-                                    onPressed: () {
-                                      setState(() {
-                                        _isFullscreen = true;
-                                      });
-                                    },
-                                    icon: const Icon(Icons.play_arrow, size: 16),
-                                    label: const Text('TV Fullscreen', style: TextStyle(fontSize: 12)),
-                                    style: ElevatedButton.styleFrom(
-                                      backgroundColor: Colors.blueAccent,
-                                      foregroundColor: Colors.white,
-                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 40),
-                              Expanded(
-                                child: Container(
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFF020810),
-                                    borderRadius: BorderRadius.circular(16),
-                                    border: Border.all(color: Colors.white10),
-                                  ),
-                                  clipBehavior: Clip.antiAlias,
-                                  child: PlayerScreen(
-                                    key: _playerKey,
-                                    isMuted: true,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 20),
-                              _buildFooterMiniStats(),
-                            ],
+                          Expanded(
+                            flex: 5,
+                            child: DiagnosticsHUD(
+                              onClose: () {},
+                              isEmbedded: true,
+                            ),
                           ),
-                        ),
+                        ],
+                      )
+                    : Row(
+                        children: [
+                          Expanded(
+                            flex: 5,
+                            child: _buildPlayoutPortPanel(isPortrait: false),
+                          ),
+                          Expanded(
+                            flex: 5,
+                            child: DiagnosticsHUD(
+                              onClose: () {}, // Refresh logic or no-op when embedded
+                              isEmbedded: true,
+                            ),
+                          ),
+                        ],
                       ),
-                      // Right Side: Control Console HUD (Embedded)
-                      Expanded(
-                        flex: 5,
-                        child: DiagnosticsHUD(
-                          onClose: () {}, // Refresh logic or no-op when embedded
-                          isEmbedded: true,
-                        ),
-                      ),
-                    ],
-                  ),
-            if (_isFullscreen)
+            if (_isFullscreen) ...[
               Positioned(
                 bottom: 24,
                 left: 24,
                 child: PointerInterceptor(
                   child: SafeArea(
-                    child: IconButton(
-                      style: IconButton.styleFrom(
-                        backgroundColor: Colors.black38,
-                        hoverColor: Colors.black54,
-                        padding: const EdgeInsets.all(10),
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: const Color(0xCC000000),
+                        borderRadius: BorderRadius.circular(30),
+                        border: Border.all(color: Colors.white24, width: 1.5),
+                        boxShadow: const [
+                          BoxShadow(color: Colors.black87, blurRadius: 10, spreadRadius: 1),
+                        ],
                       ),
-                      icon: const Icon(Icons.arrow_back, color: Colors.white70, size: 20),
-                      tooltip: 'Exit Fullscreen',
-                      onPressed: () {
-                        setState(() {
-                          _isFullscreen = false;
-                        });
-                      },
+                      child: IconButton(
+                        icon: const Icon(Icons.arrow_back, color: Colors.white, size: 22),
+                        tooltip: 'Exit Fullscreen',
+                        padding: const EdgeInsets.all(12),
+                        onPressed: () {
+                          setState(() {
+                            _isFullscreen = false;
+                          });
+                        },
+                      ),
                     ),
                   ),
                 ),
               ),
+              Positioned(
+                bottom: 24,
+                right: 24,
+                child: PointerInterceptor(
+                  child: SafeArea(
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: const Color(0xCC000000),
+                        borderRadius: BorderRadius.circular(30),
+                        border: Border.all(
+                          color: _isMuted
+                              ? Colors.redAccent.withValues(alpha: 0.8)
+                              : Colors.greenAccent.withValues(alpha: 0.8),
+                          width: 1.5,
+                        ),
+                        boxShadow: const [
+                          BoxShadow(color: Colors.black87, blurRadius: 10, spreadRadius: 1),
+                        ],
+                      ),
+                      child: IconButton(
+                        icon: Icon(
+                          _isMuted ? Icons.volume_off : Icons.volume_up,
+                          color: _isMuted ? Colors.redAccent : Colors.greenAccent,
+                          size: 22,
+                        ),
+                        tooltip: _isMuted ? 'Unmute Audio' : 'Mute Audio',
+                        padding: const EdgeInsets.all(12),
+                        onPressed: () {
+                          setState(() {
+                            _isMuted = !_isMuted;
+                          });
+                        },
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildPlayoutPortPanel({required bool isPortrait}) {
+    return Container(
+      padding: EdgeInsets.all(isPortrait ? 16 : 24),
+      decoration: BoxDecoration(
+        border: isPortrait
+            ? const Border(bottom: BorderSide(color: Colors.white10))
+            : const Border(right: BorderSide(color: Colors.white10)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'AdScreen Playout Port',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: isPortrait ? 17 : 20,
+                        fontWeight: FontWeight.bold,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const Text(
+                      'Simulated Android TV physical display output',
+                      style: TextStyle(color: Colors.grey, fontSize: 12),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              IconButton(
+                onPressed: () {
+                  setState(() {
+                    _isMuted = !_isMuted;
+                  });
+                },
+                tooltip: _isMuted ? 'Unmute Audio' : 'Mute Audio',
+                style: IconButton.styleFrom(
+                  backgroundColor: _isMuted
+                      ? Colors.red.withValues(alpha: 0.2)
+                      : Colors.green.withValues(alpha: 0.2),
+                  side: BorderSide(
+                    color: _isMuted
+                        ? Colors.redAccent.withValues(alpha: 0.4)
+                        : Colors.greenAccent.withValues(alpha: 0.4),
+                  ),
+                  padding: const EdgeInsets.all(8),
+                ),
+                icon: Icon(
+                  _isMuted ? Icons.volume_off : Icons.volume_up,
+                  color: _isMuted ? Colors.redAccent : Colors.greenAccent,
+                  size: 18,
+                ),
+              ),
+              const SizedBox(width: 8),
+              ElevatedButton.icon(
+                onPressed: () {
+                  setState(() {
+                    _isFullscreen = true;
+                  });
+                },
+                icon: const Icon(Icons.play_arrow, size: 16),
+                label: const Text('TV Fullscreen', style: TextStyle(fontSize: 12)),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.blueAccent,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                ),
+              ),
+            ],
+          ),
+          SizedBox(height: isPortrait ? 12 : 40),
+          Expanded(
+            child: Container(
+              decoration: BoxDecoration(
+                color: const Color(0xFF020810),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: Colors.white10),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: PlayerScreen(
+                key: _playerKey,
+                isMuted: _isMuted,
+              ),
+            ),
+          ),
+          SizedBox(height: isPortrait ? 12 : 20),
+          _buildFooterMiniStats(),
+        ],
       ),
     );
   }
