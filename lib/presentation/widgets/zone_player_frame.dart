@@ -13,6 +13,7 @@ import '../../data/local/metrics_buffer_manager.dart';
 import '../../domain/models/playlist_content.dart';
 import '../../domain/models/content_play_log.dart';
 import '../../main.dart';
+import 'media_blur_transition.dart';
 
 class ZonePlayerFrame extends StatefulWidget {
   final String regionId;
@@ -27,7 +28,8 @@ class ZonePlayerFrame extends StatefulWidget {
   State<ZonePlayerFrame> createState() => _ZonePlayerFrameState();
 }
 
-class _ZonePlayerFrameState extends State<ZonePlayerFrame> with RouteAware, WidgetsBindingObserver {
+class _ZonePlayerFrameState extends State<ZonePlayerFrame>
+    with RouteAware, WidgetsBindingObserver, SingleTickerProviderStateMixin {
   final Object _trackerOwner = Object();
   List<PlaylistContent> _playlist = [];
   int _currentIndex = 0;
@@ -40,10 +42,26 @@ class _ZonePlayerFrameState extends State<ZonePlayerFrame> with RouteAware, Widg
   bool _sawVideoPlaying = false;
   int _activeExpectedDurationSeconds = 0;
   bool _isLoading = true;
+  bool _hasPresentedOnce = false;
+  bool _isTransitioning = false;
+  int _transitionGeneration = 0;
+  late final AnimationController _transitionController;
+  late final Animation<double> _blurAnimation;
 
   @override
   void initState() {
     super.initState();
+    _transitionController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 280),
+      reverseDuration: const Duration(milliseconds: 340),
+      value: 1.0,
+    );
+    _blurAnimation = CurvedAnimation(
+      parent: _transitionController,
+      curve: Curves.easeInCubic,
+      reverseCurve: Curves.easeOutCubic,
+    );
     WidgetsBinding.instance.addObserver(this);
     _loadPlaylist();
   }
@@ -196,10 +214,12 @@ class _ZonePlayerFrameState extends State<ZonePlayerFrame> with RouteAware, Widg
       }
 
       _videoController!.setVolume(widget.isMuted ? 0 : 1.0);
+      _hasPresentedOnce = true;
       setState(() {});
       await _videoController!.play();
       if (!mounted || _videoController == null) return;
       _videoController!.addListener(_videoListener);
+      unawaited(_transitionController.reverse());
     } catch (e) {
       debugPrint('Video Error in ${widget.regionId}: $e');
       if (!mounted) return;
@@ -295,20 +315,45 @@ class _ZonePlayerFrameState extends State<ZonePlayerFrame> with RouteAware, Widg
 
     await _youtubeController!.init();
 
-    if (mounted) setState(() {});
+    if (mounted) {
+      _hasPresentedOnce = true;
+      setState(() {});
+      unawaited(_transitionController.reverse());
+    }
   }
 
-  void _playImage(PlaylistContent content) {
+  Future<void> _playImage(PlaylistContent content) async {
+    try {
+      final ImageProvider provider =
+          (content.isDownloaded && content.localPath != null)
+              ? FileImage(File(content.localPath!))
+              : CachedNetworkImageProvider(content.url);
+      await precacheImage(provider, context).timeout(const Duration(seconds: 3));
+    } catch (_) {}
+    if (!mounted) return;
     _imageTimer?.cancel();
     _imageTimer = Timer(Duration(seconds: content.durationSeconds), () {
       _next();
     });
-    if (mounted) setState(() {});
+    _hasPresentedOnce = true;
+    setState(() {});
+    unawaited(_transitionController.reverse());
   }
 
-  void _next({bool completed = true, String? errorMessage}) {
-    if (_playlist.isEmpty) return;
-    
+  Future<void> _next({bool completed = true, String? errorMessage}) async {
+    if (_playlist.isEmpty || _isTransitioning) return;
+    _isTransitioning = true;
+    final generation = ++_transitionGeneration;
+
+    // Detach triggers cleanly before blurring out so current frame stays stable.
+    _videoController?.removeListener(_videoListener);
+    _videoFallbackTimer?.cancel();
+    _videoFallbackTimer = null;
+    _youtubeSubscription?.cancel();
+    _youtubeSubscription = null;
+    _imageTimer?.cancel();
+    _imageTimer = null;
+
     // Log the play
     final playedContent = _playlist[_currentIndex];
     IsarDatabaseManager.logPlay(ContentPlayLog(
@@ -324,28 +369,39 @@ class _ZonePlayerFrameState extends State<ZonePlayerFrame> with RouteAware, Widg
     // Auto-flush metrics buffer asynchronously
     MetricsBufferManager().syncMetrics();
 
-    _videoController?.removeListener(_videoListener);
-    _videoController?.dispose();
-    _videoController = null;
-    _videoFallbackTimer?.cancel();
-    _videoFallbackTimer = null;
+    try {
+      if (_hasPresentedOnce && _transitionController.value < 1.0) {
+        if (_videoController != null && _videoController!.value.isPlaying) {
+          await _videoController!.pause();
+        }
+        if (mounted && generation == _transitionGeneration) {
+          await _transitionController.forward();
+        }
+      }
 
-    _youtubeSubscription?.cancel();
-    _youtubeSubscription = null;
-    _youtubeController?.close();
-    _youtubeController = null;
+      if (!mounted || generation != _transitionGeneration) return;
 
-    _imageTimer?.cancel();
-    _imageTimer = null;
+      await _videoController?.dispose();
+      _videoController = null;
+      await _youtubeController?.close();
+      _youtubeController = null;
 
-    setState(() {
-      _currentIndex = (_currentIndex + 1) % _playlist.length;
-    });
-    _playCurrent();
+      if (!mounted || generation != _transitionGeneration) return;
+
+      setState(() {
+        _currentIndex = (_currentIndex + 1) % _playlist.length;
+      });
+    } finally {
+      _isTransitioning = false;
+    }
+
+    if (!mounted || generation != _transitionGeneration) return;
+    await _playCurrent();
   }
 
   @override
   void dispose() {
+    _transitionGeneration++;
     PlayingContentNotifier.clearForRegion(
       regionId: widget.regionId,
       owner: _trackerOwner,
@@ -358,6 +414,7 @@ class _ZonePlayerFrameState extends State<ZonePlayerFrame> with RouteAware, Widg
     _youtubeSubscription?.cancel();
     _youtubeController?.close();
     _imageTimer?.cancel();
+    _transitionController.dispose();
     super.dispose();
   }
 
@@ -375,6 +432,9 @@ class _ZonePlayerFrameState extends State<ZonePlayerFrame> with RouteAware, Widg
     }
 
     final content = _playlist[_currentIndex];
+    final Widget initialFallback = _hasPresentedOnce
+        ? const SizedBox.shrink()
+        : const Center(child: CircularProgressIndicator());
 
     Widget playerWidget;
     if (content.type == 'video') {
@@ -390,7 +450,7 @@ class _ZonePlayerFrameState extends State<ZonePlayerFrame> with RouteAware, Widg
                 ),
               ),
             )
-          : const Center(child: CircularProgressIndicator());
+          : initialFallback;
     } else if (content.type == 'youtube_url') {
       playerWidget = _youtubeController != null
           ? IgnorePointer(
@@ -409,7 +469,7 @@ class _ZonePlayerFrameState extends State<ZonePlayerFrame> with RouteAware, Widg
                 ),
               ),
             )
-          : const Center(child: CircularProgressIndicator());
+          : initialFallback;
     } else {
       playerWidget = content.isDownloaded && content.localPath != null
           ? Image.file(
@@ -425,13 +485,19 @@ class _ZonePlayerFrameState extends State<ZonePlayerFrame> with RouteAware, Widg
               alignment: Alignment.center,
               width: double.infinity,
               height: double.infinity,
-              placeholder: (context, url) => const Center(child: CircularProgressIndicator()),
+              fadeInDuration: Duration.zero,
+              placeholder: (context, url) => initialFallback,
             );
     }
 
     return Container(
       color: Colors.black,
-      child: playerWidget,
+      child: _hasPresentedOnce
+          ? MediaBlurTransition(
+              progress: _blurAnimation,
+              child: playerWidget,
+            )
+          : playerWidget,
     );
   }
 }

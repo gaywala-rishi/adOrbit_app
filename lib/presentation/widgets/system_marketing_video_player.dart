@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 import '../../core/services/orientation_service.dart';
 import '../../core/services/system_marketing_videos.dart';
 import '../../data/remote/asset_download_manager.dart';
+import 'media_blur_transition.dart';
 
 /// Loops the orientation-matched system marketing video full-screen whenever
 /// no campaign content is scheduled on the screen.
@@ -23,18 +25,32 @@ class SystemMarketingVideoPlayer extends StatefulWidget {
       _SystemMarketingVideoPlayerState();
 }
 
-class _SystemMarketingVideoPlayerState
-    extends State<SystemMarketingVideoPlayer> {
+class _SystemMarketingVideoPlayerState extends State<SystemMarketingVideoPlayer>
+    with SingleTickerProviderStateMixin {
   VideoPlayerController? _controller;
   String? _activeOrientation;
   String? _activeSourceKey;
   bool _playingFromNetwork = false;
+  bool _hasPresentedOnce = false;
   int _loadGeneration = 0;
   bool _hasError = false;
+  late final AnimationController _transitionController;
+  late final Animation<double> _blurAnimation;
 
   @override
   void initState() {
     super.initState();
+    _transitionController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 280),
+      reverseDuration: const Duration(milliseconds: 340),
+      value: 1.0,
+    );
+    _blurAnimation = CurvedAnimation(
+      parent: _transitionController,
+      curve: Curves.easeInCubic,
+      reverseCurve: Curves.easeOutCubic,
+    );
     OrientationService.orientationNotifier.addListener(_onStateChanged);
     AssetDownloadManager.systemAssetsVersion.addListener(_onStateChanged);
     _loadForOrientation(OrientationService.currentOrientation);
@@ -60,10 +76,10 @@ class _SystemMarketingVideoPlayerState
     if (!mounted) return;
 
     final remoteUrl = SystemMarketingVideos.urlForOrientation(orientation);
-    final targetSourceKey = cachedFile != null ? 'file:${cachedFile.path}' : 'net:$remoteUrl';
+    final targetSourceKey =
+        cachedFile != null ? 'file:${cachedFile.path}' : 'net:$remoteUrl';
 
     // Already playing cleanly for this orientation: keep looping seamlessly.
-    // Only upgrade from network -> local file if orientation changed or an error occurred.
     if (_activeOrientation == orientation &&
         _controller != null &&
         !_hasError &&
@@ -79,6 +95,17 @@ class _SystemMarketingVideoPlayerState
     _activeSourceKey = targetSourceKey;
     _playingFromNetwork = cachedFile == null;
     final generation = ++_loadGeneration;
+
+    if (_hasPresentedOnce && _transitionController.value < 1.0) {
+      if (_controller != null && _controller!.value.isPlaying) {
+        await _controller!.pause();
+      }
+      if (mounted && generation == _loadGeneration) {
+        await _transitionController.forward();
+      }
+    }
+
+    if (!mounted || generation != _loadGeneration) return;
 
     final previousController = _controller;
     _controller = null;
@@ -116,8 +143,10 @@ class _SystemMarketingVideoPlayerState
       }
       setState(() {
         _controller = nextController;
+        _hasPresentedOnce = true;
         _hasError = false;
       });
+      unawaited(_transitionController.reverse());
     } catch (e) {
       debugPrint(
         '[SystemMarketingVideoPlayer] Failed to load "$targetSourceKey": $e',
@@ -138,6 +167,7 @@ class _SystemMarketingVideoPlayerState
     AssetDownloadManager.systemAssetsVersion.removeListener(_onStateChanged);
     _controller?.dispose();
     _controller = null;
+    _transitionController.dispose();
     super.dispose();
   }
 
@@ -147,14 +177,17 @@ class _SystemMarketingVideoPlayerState
     if (controller != null && controller.value.isInitialized) {
       return Container(
         color: Colors.black,
-        child: SizedBox.expand(
-          child: FittedBox(
-            fit: BoxFit.contain,
-            alignment: Alignment.center,
-            child: SizedBox(
-              width: controller.value.size.width,
-              height: controller.value.size.height,
-              child: VideoPlayer(controller),
+        child: MediaBlurTransition(
+          progress: _blurAnimation,
+          child: SizedBox.expand(
+            child: FittedBox(
+              fit: BoxFit.contain,
+              alignment: Alignment.center,
+              child: SizedBox(
+                width: controller.value.size.width,
+                height: controller.value.size.height,
+                child: VideoPlayer(controller),
+              ),
             ),
           ),
         ),
@@ -163,7 +196,7 @@ class _SystemMarketingVideoPlayerState
 
     return Container(
       color: Colors.black,
-      child: _hasError
+      child: (_hasError || _hasPresentedOnce)
           ? const SizedBox.shrink()
           : const Center(
               child: CircularProgressIndicator(color: Colors.cyanAccent),
