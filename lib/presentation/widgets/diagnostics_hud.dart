@@ -11,6 +11,7 @@ import '../../data/local/metrics_buffer_manager.dart';
 import '../../core/services/playlist_update_notifier.dart';
 import '../../domain/models/content_play_log.dart';
 import '../../domain/models/playlist_content.dart';
+import '../../domain/models/sync_batch_record.dart';
 import '../screens/provisioning_screen.dart';
 import '../../core/network/dio_client.dart';
 import '../../core/services/socket_service.dart';
@@ -35,12 +36,21 @@ class _DiagnosticsHUDState extends State<DiagnosticsHUD> with SingleTickerProvid
   String _uuid = 'Loading...';
   String _os = 'Loading...';
 
+  static const int _logsPageSize = 20;
+
   Map<String, dynamic>? _vitals;
   int _bufferedOffline = 0;
   int _syncedCloud = 0;
+  int _activeBatchSize = 50;
   int _cachedSchedules = 0;
   List<PlaylistContent> _cachedPlaylists = [];
   List<ContentPlayLog> _pendingLogs = [];
+  List<SyncBatchRecord> _pendingBatches = [];
+  List<SyncBatchRecord> _resolvedBatches = [];
+  String _batchFilter = 'all';
+  bool _isLoadingMoreLogs = false;
+  bool _hasMoreLogs = false;
+  final ScrollController _playoutScrollController = ScrollController();
 
   String _screenName = 'Loading...';
   String _venueName = 'Loading...';
@@ -55,10 +65,80 @@ class _DiagnosticsHUDState extends State<DiagnosticsHUD> with SingleTickerProvid
   void initState() {
     super.initState();
     _tabController = TabController(length: 4, vsync: this);
+    _playoutScrollController.addListener(_onPlayoutScroll);
+    MetricsBufferManager.syncStateVersion.addListener(_onSyncStateChanged);
     _loadStaticInfo();
     _startVitalsLoop();
     _initConnectivity();
     ScreenUpdateNotifier.notifier.addListener(_onScreenUpdated);
+  }
+
+  void _onSyncStateChanged() {
+    _refreshPlayoutData();
+  }
+
+  void _onPlayoutScroll() {
+    if (!_playoutScrollController.hasClients) return;
+    final pos = _playoutScrollController.position;
+    if (pos.pixels >= pos.maxScrollExtent - 200) {
+      _loadMoreLogs();
+    }
+  }
+
+  Future<void> _loadMoreLogs() async {
+    if (_isLoadingMoreLogs || !_hasMoreLogs) return;
+    setState(() {
+      _isLoadingMoreLogs = true;
+    });
+    try {
+      final nextPage = await IsarDatabaseManager.getPendingLogsPaginated(
+        offset: _pendingLogs.length,
+        limit: _logsPageSize,
+      );
+      final total = await IsarDatabaseManager.getPendingLogsCount();
+      if (!mounted) return;
+      setState(() {
+        _pendingLogs = [..._pendingLogs, ...nextPage];
+        _bufferedOffline = total;
+        _hasMoreLogs =
+            nextPage.length == _logsPageSize && _pendingLogs.length < total;
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoadingMoreLogs = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _refreshPlayoutData() async {
+    final config = await IsarDatabaseManager.getConfig();
+    final batchSize = (config?.metricsUploadBatchSize ?? 50).clamp(1, 500);
+    final totalPending = await IsarDatabaseManager.getPendingLogsCount();
+    final currentLoadedTarget = _pendingLogs.length > _logsPageSize
+        ? _pendingLogs.length
+        : _logsPageSize;
+    final logsPage = await IsarDatabaseManager.getPendingLogsPaginated(
+      offset: 0,
+      limit: currentLoadedTarget,
+    );
+    final pendingBatches =
+        await IsarDatabaseManager.getPendingBatches(batchSize);
+    final resolvedBatches =
+        await IsarDatabaseManager.getResolvedBatches(limit: 200);
+    final synced = await SecureStorageService().getSyncedLogsCount();
+
+    if (!mounted) return;
+    setState(() {
+      _activeBatchSize = batchSize;
+      _bufferedOffline = totalPending;
+      _pendingLogs = logsPage;
+      _hasMoreLogs = logsPage.length < totalPending;
+      _pendingBatches = pendingBatches;
+      _resolvedBatches = resolvedBatches;
+      _syncedCloud = synced;
+    });
   }
 
   void _onScreenUpdated() {
@@ -101,11 +181,8 @@ class _DiagnosticsHUDState extends State<DiagnosticsHUD> with SingleTickerProvid
     final secureStorage = SecureStorageService();
     final screenId = await secureStorage.getScreenId() ?? 'Unregistered';
     final vitals = await _deviceInfo.getVitals();
-    final pending = await IsarDatabaseManager.getPendingLogs(1000);
     final allContents = await IsarDatabaseManager.getAllContents();
-    
-    final synced = await secureStorage.getSyncedLogsCount();
-    
+
     // Load from cache first
     final cachedDetails = await secureStorage.getScreenDetails();
     String screenName = cachedDetails['screenName']!;
@@ -134,20 +211,52 @@ class _DiagnosticsHUDState extends State<DiagnosticsHUD> with SingleTickerProvid
               data is Map<String, dynamic> ? data : <String, dynamic>{},
             );
             await OrientationService.applyOrientation(orientation);
+            final configMap = data is Map ? data['config'] : null;
+            if (configMap is Map && configMap['metricsUploadBatchSize'] != null) {
+              final batchSize =
+                  (configMap['metricsUploadBatchSize'] as num?)?.toInt();
+              if (batchSize != null && batchSize >= 1) {
+                await IsarDatabaseManager.updateMetricsBatchSize(
+                  batchSize,
+                  screenId: screenId,
+                  screenToken: await secureStorage.getScreenToken(),
+                );
+              }
+            }
           }
         }
       } catch (e) {
         debugPrint('Failed to fetch screen details: $e');
       }
     }
-    
+
+    final config = await IsarDatabaseManager.getConfig();
+    final batchSize = (config?.metricsUploadBatchSize ?? 50).clamp(1, 500);
+    final totalPending = await IsarDatabaseManager.getPendingLogsCount();
+    final loadedTarget = _pendingLogs.length > _logsPageSize
+        ? _pendingLogs.length
+        : _logsPageSize;
+    final logsPage = await IsarDatabaseManager.getPendingLogsPaginated(
+      offset: 0,
+      limit: loadedTarget,
+    );
+    final pendingBatches =
+        await IsarDatabaseManager.getPendingBatches(batchSize);
+    final resolvedBatches =
+        await IsarDatabaseManager.getResolvedBatches(limit: 200);
+    final synced = await secureStorage.getSyncedLogsCount();
+
     if (mounted) {
       setState(() {
         _serial = serial;
         _uuid = screenId;
         _os = vitals['platform'];
-        _bufferedOffline = pending.length;
-        _pendingLogs = pending.take(20).toList();
+        _activeBatchSize = batchSize;
+        _bufferedOffline = totalPending;
+        _pendingLogs = logsPage;
+        _hasMoreLogs = logsPage.length < totalPending;
+        _pendingBatches = pendingBatches;
+        _resolvedBatches = resolvedBatches;
         _syncedCloud = synced;
         _cachedSchedules = allContents.length;
         _cachedPlaylists = allContents;
@@ -162,7 +271,20 @@ class _DiagnosticsHUDState extends State<DiagnosticsHUD> with SingleTickerProvid
   void _startVitalsLoop() {
     _vitalsTimer = Timer.periodic(const Duration(seconds: 2), (timer) async {
       final vitals = await _deviceInfo.getVitals();
-      final pending = await IsarDatabaseManager.getPendingLogs(1000);
+      final config = await IsarDatabaseManager.getConfig();
+      final batchSize = (config?.metricsUploadBatchSize ?? 50).clamp(1, 500);
+      final totalPending = await IsarDatabaseManager.getPendingLogsCount();
+      final loadedTarget = _pendingLogs.length > _logsPageSize
+          ? _pendingLogs.length
+          : _logsPageSize;
+      final logsPage = await IsarDatabaseManager.getPendingLogsPaginated(
+        offset: 0,
+        limit: loadedTarget,
+      );
+      final pendingBatches =
+          await IsarDatabaseManager.getPendingBatches(batchSize);
+      final resolvedBatches =
+          await IsarDatabaseManager.getResolvedBatches(limit: 200);
       final allContents = await IsarDatabaseManager.getAllContents();
       final secureStorage = SecureStorageService();
       final synced = await secureStorage.getSyncedLogsCount();
@@ -170,8 +292,12 @@ class _DiagnosticsHUDState extends State<DiagnosticsHUD> with SingleTickerProvid
         setState(() {
           _vitals = vitals;
           _os = vitals['platform'];
-          _bufferedOffline = pending.length;
-          _pendingLogs = pending.take(20).toList();
+          _activeBatchSize = batchSize;
+          _bufferedOffline = totalPending;
+          _pendingLogs = logsPage;
+          _hasMoreLogs = logsPage.length < totalPending;
+          _pendingBatches = pendingBatches;
+          _resolvedBatches = resolvedBatches;
           _syncedCloud = synced;
           _cachedSchedules = allContents.length;
           _cachedPlaylists = allContents;
@@ -208,7 +334,10 @@ class _DiagnosticsHUDState extends State<DiagnosticsHUD> with SingleTickerProvid
 
   @override
   void dispose() {
+    MetricsBufferManager.syncStateVersion.removeListener(_onSyncStateChanged);
     ScreenUpdateNotifier.notifier.removeListener(_onScreenUpdated);
+    _playoutScrollController.removeListener(_onPlayoutScroll);
+    _playoutScrollController.dispose();
     _tabController.dispose();
     _vitalsTimer?.cancel();
     _connectivitySubscription?.cancel();
@@ -789,69 +918,377 @@ class _DiagnosticsHUDState extends State<DiagnosticsHUD> with SingleTickerProvid
   }
 
   Widget _buildPlayoutLogsTab() {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(24.0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text('Ad Performance Playout Audit Logs', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 8),
-          const Text('Verify secure local storage logging representing real ad impressions.', style: TextStyle(color: Colors.grey, fontSize: 13)),
-          const SizedBox(height: 32),
-          Row(
-            children: [
-              Expanded(child: _buildStatBox('BUFFERED OFFLINE', _bufferedOffline.toString())),
-              const SizedBox(width: 24),
-              Expanded(child: _buildStatBox('SYNCED CLOUD-SAFE', _syncedCloud.toString())),
-            ],
+    final visibleBatches = <SyncBatchRecord>[
+      if (_batchFilter == 'all' || _batchFilter == 'pending') ..._pendingBatches,
+      if (_batchFilter == 'all' || _batchFilter == 'resolved') ..._resolvedBatches,
+    ];
+
+    return CustomScrollView(
+      controller: _playoutScrollController,
+      slivers: [
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
+          sliver: SliverToBoxAdapter(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Ad Performance Playout Audit Logs',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          SizedBox(height: 6),
+                          Text(
+                            'Track buffered play logs, upload batches, and synced cloud impressions.',
+                            style: TextStyle(color: Colors.grey, fontSize: 13),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (_pendingBatches.isNotEmpty) ...[
+                      const SizedBox(width: 12),
+                      OutlinedButton.icon(
+                        onPressed: _connectivityResult == ConnectivityResult.none
+                            ? null
+                            : () async {
+                                await MetricsBufferManager().syncMetrics();
+                                await _refreshPlayoutData();
+                              },
+                        icon: const Icon(Icons.cloud_upload_outlined, size: 16),
+                        label: const Text('Sync Pending', style: TextStyle(fontSize: 12)),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.cyanAccent,
+                          side: BorderSide(
+                            color: Colors.cyanAccent.withValues(alpha: 0.45),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 20),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _buildStatBox(
+                        'BUFFERED OFFLINE',
+                        _bufferedOffline.toString(),
+                        accentColor: Colors.orangeAccent,
+                      ),
+                    ),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: _buildStatBox(
+                        'SYNCED CLOUD-SAFE',
+                        _syncedCloud.toString(),
+                        accentColor: Colors.greenAccent,
+                      ),
+                    ),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: _buildStatBox(
+                        'BATCH SIZE',
+                        _activeBatchSize.toString(),
+                        accentColor: Colors.cyanAccent,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 24),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'UPLOAD BATCHES',
+                      style: TextStyle(
+                        color: Colors.blueAccent.withValues(alpha: 0.8),
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        _buildBatchFilterChip(
+                          label: 'All (${_pendingBatches.length + _resolvedBatches.length})',
+                          value: 'all',
+                        ),
+                        _buildBatchFilterChip(
+                          label: 'Pending (${_pendingBatches.length})',
+                          value: 'pending',
+                        ),
+                        _buildBatchFilterChip(
+                          label: 'Resolved (${_resolvedBatches.length})',
+                          value: 'resolved',
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                if (visibleBatches.isEmpty)
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.02),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: Colors.white10),
+                    ),
+                    child: const Text(
+                      'No batches in this view yet.',
+                      style: TextStyle(color: Colors.white38, fontSize: 12),
+                    ),
+                  )
+                else
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 240),
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: visibleBatches.length,
+                      separatorBuilder: (_, __) => const SizedBox(height: 8),
+                      itemBuilder: (context, index) =>
+                          _buildBatchCard(visibleBatches[index]),
+                    ),
+                  ),
+                const SizedBox(height: 24),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'BUFFERED PLAY LOGS (\'ad_impressions\')',
+                      style: TextStyle(
+                        color: Colors.blueAccent.withValues(alpha: 0.7),
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    Text(
+                      'Showing ${_pendingLogs.length} of $_bufferedOffline',
+                      style: const TextStyle(color: Colors.white54, fontSize: 11),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
-          const SizedBox(height: 24),
-          Text('ROOM DATABASE PLAY TRACKS Log: \'ad_impressions\'', style: TextStyle(color: Colors.blueAccent.withValues(alpha: 0.7), fontSize: 11, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 16),
-          if (_pendingLogs.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 24.0),
+        ),
+        if (_pendingLogs.isEmpty)
+          const SliverPadding(
+            padding: EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+            sliver: SliverToBoxAdapter(
               child: Center(
                 child: Text(
                   'No pending offline play logs in Isar.',
                   style: TextStyle(color: Colors.white30, fontSize: 13),
                 ),
               ),
-            )
-          else
-            ..._pendingLogs.map((log) => Padding(
-              padding: const EdgeInsets.only(bottom: 10.0),
-              child: Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.02),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: Colors.white10),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Content ID: ${log.contentId}',
-                            style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
+            ),
+          )
+        else
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+            sliver: SliverList(
+              delegate: SliverChildBuilderDelegate(
+                (context, index) {
+                  if (index == _pendingLogs.length) {
+                    if (_isLoadingMoreLogs) {
+                      return const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 16),
+                        child: Center(
+                          child: SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2),
                           ),
-                          const SizedBox(height: 4),
-                          Text(
-                            'Region: ${log.layoutRegionId} | Played At: ${log.playedAt.toLocal().toString().split('.').first}',
-                            style: const TextStyle(color: Colors.white38, fontSize: 10),
+                        ),
+                      );
+                    }
+                    if (!_hasMoreLogs) {
+                      return const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 12),
+                        child: Center(
+                          child: Text(
+                            'All buffered logs loaded',
+                            style: TextStyle(color: Colors.white30, fontSize: 11),
+                          ),
+                        ),
+                      );
+                    }
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Center(
+                        child: TextButton(
+                          onPressed: _loadMoreLogs,
+                          child: const Text('Load more logs'),
+                        ),
+                      ),
+                    );
+                  }
+
+                  final log = _pendingLogs[index];
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 10.0),
+                    child: Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.02),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: Colors.white10),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Content ID: ${log.contentId}',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  'Region: ${log.layoutRegionId} | Played At: ${log.playedAt.toLocal().toString().split('.').first}',
+                                  style: const TextStyle(
+                                    color: Colors.white38,
+                                    fontSize: 10,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const Text(
+                            'BUFFERED',
+                            style: TextStyle(
+                              color: Colors.orangeAccent,
+                              fontSize: 9,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                         ],
                       ),
                     ),
-                    const Text('BUFFERED', style: TextStyle(color: Colors.orangeAccent, fontSize: 9, fontWeight: FontWeight.bold)),
-                  ],
-                ),
+                  );
+                },
+                childCount: _pendingLogs.length + 1,
               ),
-            )),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildBatchFilterChip({
+    required String label,
+    required String value,
+  }) {
+    final selected = _batchFilter == value;
+    return InkWell(
+      onTap: () => setState(() => _batchFilter = value),
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          color: selected
+              ? Colors.cyanAccent.withValues(alpha: 0.16)
+              : Colors.white.withValues(alpha: 0.03),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: selected
+                ? Colors.cyanAccent.withValues(alpha: 0.7)
+                : Colors.white12,
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: selected ? Colors.cyanAccent : Colors.white60,
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBatchCard(SyncBatchRecord batch) {
+    final isResolved = batch.isResolved;
+    final statusColor = isResolved ? Colors.greenAccent : Colors.orangeAccent;
+    final startStr = batch.startedAt.toLocal().toString().split('.').first;
+    final endStr = batch.endedAt.toLocal().toString().split('.').first;
+    final syncedStr =
+        batch.syncedAt?.toLocal().toString().split('.').first;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.025),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: statusColor.withValues(alpha: 0.25)),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            isResolved ? Icons.check_circle_outline : Icons.schedule,
+            color: statusColor,
+            size: 18,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${batch.batchId}  ·  ${batch.itemCount}/${batch.configuredBatchSize} logs',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  syncedStr != null
+                      ? 'Window: $startStr → $endStr  |  Uploaded: $syncedStr'
+                      : 'Window: $startStr → $endStr',
+                  style: const TextStyle(color: Colors.white54, fontSize: 10),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
+              color: statusColor.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Text(
+              isResolved ? 'RESOLVED / UPLOADED' : 'PENDING UPLOAD',
+              style: TextStyle(
+                color: statusColor,
+                fontSize: 9,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -928,9 +1365,13 @@ class _DiagnosticsHUDState extends State<DiagnosticsHUD> with SingleTickerProvid
     );
   }
 
-  Widget _buildStatBox(String label, String value) {
+  Widget _buildStatBox(
+    String label,
+    String value, {
+    Color accentColor = Colors.orangeAccent,
+  }) {
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 24),
+      padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 8),
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: 0.03),
         borderRadius: BorderRadius.circular(12),
@@ -938,9 +1379,24 @@ class _DiagnosticsHUDState extends State<DiagnosticsHUD> with SingleTickerProvid
       ),
       child: Column(
         children: [
-          Text(label, style: const TextStyle(color: Colors.white54, fontSize: 10, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 12),
-          Text(value, style: const TextStyle(color: Colors.orangeAccent, fontSize: 32, fontWeight: FontWeight.bold)),
+          Text(
+            label,
+            style: const TextStyle(
+              color: Colors.white54,
+              fontSize: 10,
+              fontWeight: FontWeight.bold,
+            ),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 10),
+          Text(
+            value,
+            style: TextStyle(
+              color: accentColor,
+              fontSize: 28,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
         ],
       ),
     );

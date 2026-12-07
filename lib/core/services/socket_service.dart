@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:socket_io_client/socket_io_client.dart' as io;
 import '../network/dio_client.dart';
+import '../../data/local/isar_database_manager.dart';
+import '../../data/local/metrics_buffer_manager.dart';
 import 'orientation_service.dart';
 import 'screen_update_notifier.dart';
 import 'secure_storage_service.dart';
@@ -185,8 +187,34 @@ class SocketService {
           );
         }
 
+        final config = payload['config'];
+        if (config is Map && config['metricsUploadBatchSize'] != null) {
+          final batchSize = (config['metricsUploadBatchSize'] as num?)?.toInt();
+          if (batchSize != null && batchSize >= 1) {
+            await IsarDatabaseManager.updateMetricsBatchSize(batchSize);
+            MetricsBufferManager.syncStateVersion.value++;
+          }
+        }
+
         ScreenUpdateNotifier.notify(payload);
         _onScreenUpdated?.call(payload);
+      }
+    });
+
+    // Handle live sync batch-size configuration pushed by Admin Profile
+    _socket!.on('config:updated', (data) async {
+      debugPrint('[SocketService] Received config:updated event: $data');
+      if (data is Map) {
+        final batchSize = (data['metricsUploadBatchSize'] as num?)?.toInt();
+        if (batchSize != null && batchSize >= 1) {
+          final secureStorage = SecureStorageService();
+          await IsarDatabaseManager.updateMetricsBatchSize(
+            batchSize,
+            screenId: await secureStorage.getScreenId(),
+            screenToken: await secureStorage.getScreenToken(),
+          );
+          MetricsBufferManager.syncStateVersion.value++;
+        }
       }
     });
 

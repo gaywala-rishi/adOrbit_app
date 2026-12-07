@@ -5289,3 +5289,1762 @@ extension ContentPlayLogSchemaQueryProperty
     });
   }
 }
+
+// coverage:ignore-file
+// ignore_for_file: duplicate_ignore, non_constant_identifier_names, constant_identifier_names, invalid_use_of_protected_member, unnecessary_cast, prefer_const_constructors, lines_longer_than_80_chars, require_trailing_commas, inference_failure_on_function_invocation, unnecessary_parenthesis, unnecessary_raw_strings, unnecessary_null_checks, join_return_with_assignment, prefer_final_locals, avoid_js_rounded_ints, avoid_positional_boolean_parameters, always_specify_types
+
+extension GetSyncBatchRecordSchemaCollection on Isar {
+  IsarCollection<SyncBatchRecordSchema> get syncBatchRecordSchemas =>
+      this.collection();
+}
+
+const SyncBatchRecordSchemaSchema = CollectionSchema(
+  name: r'SyncBatchRecordSchema',
+  id: 5570159899874850933,
+  properties: {
+    r'batchId': PropertySchema(id: 0, name: r'batchId', type: IsarType.string),
+    r'configuredBatchSize': PropertySchema(
+      id: 1,
+      name: r'configuredBatchSize',
+      type: IsarType.long,
+    ),
+    r'endedAt': PropertySchema(
+      id: 2,
+      name: r'endedAt',
+      type: IsarType.dateTime,
+    ),
+    r'errorMessage': PropertySchema(
+      id: 3,
+      name: r'errorMessage',
+      type: IsarType.string,
+    ),
+    r'itemCount': PropertySchema(
+      id: 4,
+      name: r'itemCount',
+      type: IsarType.long,
+    ),
+    r'startedAt': PropertySchema(
+      id: 5,
+      name: r'startedAt',
+      type: IsarType.dateTime,
+    ),
+    r'status': PropertySchema(id: 6, name: r'status', type: IsarType.string),
+    r'syncedAt': PropertySchema(
+      id: 7,
+      name: r'syncedAt',
+      type: IsarType.dateTime,
+    ),
+  },
+
+  estimateSize: _syncBatchRecordSchemaEstimateSize,
+  serialize: _syncBatchRecordSchemaSerialize,
+  deserialize: _syncBatchRecordSchemaDeserialize,
+  deserializeProp: _syncBatchRecordSchemaDeserializeProp,
+  idName: r'id',
+  indexes: {
+    r'syncedAt': IndexSchema(
+      id: -9141336850758009100,
+      name: r'syncedAt',
+      unique: false,
+      replace: false,
+      properties: [
+        IndexPropertySchema(
+          name: r'syncedAt',
+          type: IndexType.value,
+          caseSensitive: false,
+        ),
+      ],
+    ),
+  },
+  links: {},
+  embeddedSchemas: {},
+
+  getId: _syncBatchRecordSchemaGetId,
+  getLinks: _syncBatchRecordSchemaGetLinks,
+  attach: _syncBatchRecordSchemaAttach,
+  version: '3.3.2',
+);
+
+int _syncBatchRecordSchemaEstimateSize(
+  SyncBatchRecordSchema object,
+  List<int> offsets,
+  Map<Type, List<int>> allOffsets,
+) {
+  var bytesCount = offsets.last;
+  bytesCount += 3 + object.batchId.length * 3;
+  {
+    final value = object.errorMessage;
+    if (value != null) {
+      bytesCount += 3 + value.length * 3;
+    }
+  }
+  bytesCount += 3 + object.status.length * 3;
+  return bytesCount;
+}
+
+void _syncBatchRecordSchemaSerialize(
+  SyncBatchRecordSchema object,
+  IsarWriter writer,
+  List<int> offsets,
+  Map<Type, List<int>> allOffsets,
+) {
+  writer.writeString(offsets[0], object.batchId);
+  writer.writeLong(offsets[1], object.configuredBatchSize);
+  writer.writeDateTime(offsets[2], object.endedAt);
+  writer.writeString(offsets[3], object.errorMessage);
+  writer.writeLong(offsets[4], object.itemCount);
+  writer.writeDateTime(offsets[5], object.startedAt);
+  writer.writeString(offsets[6], object.status);
+  writer.writeDateTime(offsets[7], object.syncedAt);
+}
+
+SyncBatchRecordSchema _syncBatchRecordSchemaDeserialize(
+  Id id,
+  IsarReader reader,
+  List<int> offsets,
+  Map<Type, List<int>> allOffsets,
+) {
+  final object = SyncBatchRecordSchema();
+  object.batchId = reader.readString(offsets[0]);
+  object.configuredBatchSize = reader.readLong(offsets[1]);
+  object.endedAt = reader.readDateTime(offsets[2]);
+  object.errorMessage = reader.readStringOrNull(offsets[3]);
+  object.id = id;
+  object.itemCount = reader.readLong(offsets[4]);
+  object.startedAt = reader.readDateTime(offsets[5]);
+  object.status = reader.readString(offsets[6]);
+  object.syncedAt = reader.readDateTime(offsets[7]);
+  return object;
+}
+
+P _syncBatchRecordSchemaDeserializeProp<P>(
+  IsarReader reader,
+  int propertyId,
+  int offset,
+  Map<Type, List<int>> allOffsets,
+) {
+  switch (propertyId) {
+    case 0:
+      return (reader.readString(offset)) as P;
+    case 1:
+      return (reader.readLong(offset)) as P;
+    case 2:
+      return (reader.readDateTime(offset)) as P;
+    case 3:
+      return (reader.readStringOrNull(offset)) as P;
+    case 4:
+      return (reader.readLong(offset)) as P;
+    case 5:
+      return (reader.readDateTime(offset)) as P;
+    case 6:
+      return (reader.readString(offset)) as P;
+    case 7:
+      return (reader.readDateTime(offset)) as P;
+    default:
+      throw IsarError('Unknown property with id $propertyId');
+  }
+}
+
+Id _syncBatchRecordSchemaGetId(SyncBatchRecordSchema object) {
+  return object.id;
+}
+
+List<IsarLinkBase<dynamic>> _syncBatchRecordSchemaGetLinks(
+  SyncBatchRecordSchema object,
+) {
+  return [];
+}
+
+void _syncBatchRecordSchemaAttach(
+  IsarCollection<dynamic> col,
+  Id id,
+  SyncBatchRecordSchema object,
+) {
+  object.id = id;
+}
+
+extension SyncBatchRecordSchemaQueryWhereSort
+    on QueryBuilder<SyncBatchRecordSchema, SyncBatchRecordSchema, QWhere> {
+  QueryBuilder<SyncBatchRecordSchema, SyncBatchRecordSchema, QAfterWhere>
+  anyId() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addWhereClause(const IdWhereClause.any());
+    });
+  }
+
+  QueryBuilder<SyncBatchRecordSchema, SyncBatchRecordSchema, QAfterWhere>
+  anySyncedAt() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addWhereClause(
+        const IndexWhereClause.any(indexName: r'syncedAt'),
+      );
+    });
+  }
+}
+
+extension SyncBatchRecordSchemaQueryWhere
+    on
+        QueryBuilder<
+          SyncBatchRecordSchema,
+          SyncBatchRecordSchema,
+          QWhereClause
+        > {
+  QueryBuilder<SyncBatchRecordSchema, SyncBatchRecordSchema, QAfterWhereClause>
+  idEqualTo(Id id) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addWhereClause(IdWhereClause.between(lower: id, upper: id));
+    });
+  }
+
+  QueryBuilder<SyncBatchRecordSchema, SyncBatchRecordSchema, QAfterWhereClause>
+  idNotEqualTo(Id id) {
+    return QueryBuilder.apply(this, (query) {
+      if (query.whereSort == Sort.asc) {
+        return query
+            .addWhereClause(
+              IdWhereClause.lessThan(upper: id, includeUpper: false),
+            )
+            .addWhereClause(
+              IdWhereClause.greaterThan(lower: id, includeLower: false),
+            );
+      } else {
+        return query
+            .addWhereClause(
+              IdWhereClause.greaterThan(lower: id, includeLower: false),
+            )
+            .addWhereClause(
+              IdWhereClause.lessThan(upper: id, includeUpper: false),
+            );
+      }
+    });
+  }
+
+  QueryBuilder<SyncBatchRecordSchema, SyncBatchRecordSchema, QAfterWhereClause>
+  idGreaterThan(Id id, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addWhereClause(
+        IdWhereClause.greaterThan(lower: id, includeLower: include),
+      );
+    });
+  }
+
+  QueryBuilder<SyncBatchRecordSchema, SyncBatchRecordSchema, QAfterWhereClause>
+  idLessThan(Id id, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addWhereClause(
+        IdWhereClause.lessThan(upper: id, includeUpper: include),
+      );
+    });
+  }
+
+  QueryBuilder<SyncBatchRecordSchema, SyncBatchRecordSchema, QAfterWhereClause>
+  idBetween(
+    Id lowerId,
+    Id upperId, {
+    bool includeLower = true,
+    bool includeUpper = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addWhereClause(
+        IdWhereClause.between(
+          lower: lowerId,
+          includeLower: includeLower,
+          upper: upperId,
+          includeUpper: includeUpper,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<SyncBatchRecordSchema, SyncBatchRecordSchema, QAfterWhereClause>
+  syncedAtEqualTo(DateTime syncedAt) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addWhereClause(
+        IndexWhereClause.equalTo(indexName: r'syncedAt', value: [syncedAt]),
+      );
+    });
+  }
+
+  QueryBuilder<SyncBatchRecordSchema, SyncBatchRecordSchema, QAfterWhereClause>
+  syncedAtNotEqualTo(DateTime syncedAt) {
+    return QueryBuilder.apply(this, (query) {
+      if (query.whereSort == Sort.asc) {
+        return query
+            .addWhereClause(
+              IndexWhereClause.between(
+                indexName: r'syncedAt',
+                lower: [],
+                upper: [syncedAt],
+                includeUpper: false,
+              ),
+            )
+            .addWhereClause(
+              IndexWhereClause.between(
+                indexName: r'syncedAt',
+                lower: [syncedAt],
+                includeLower: false,
+                upper: [],
+              ),
+            );
+      } else {
+        return query
+            .addWhereClause(
+              IndexWhereClause.between(
+                indexName: r'syncedAt',
+                lower: [syncedAt],
+                includeLower: false,
+                upper: [],
+              ),
+            )
+            .addWhereClause(
+              IndexWhereClause.between(
+                indexName: r'syncedAt',
+                lower: [],
+                upper: [syncedAt],
+                includeUpper: false,
+              ),
+            );
+      }
+    });
+  }
+
+  QueryBuilder<SyncBatchRecordSchema, SyncBatchRecordSchema, QAfterWhereClause>
+  syncedAtGreaterThan(DateTime syncedAt, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addWhereClause(
+        IndexWhereClause.between(
+          indexName: r'syncedAt',
+          lower: [syncedAt],
+          includeLower: include,
+          upper: [],
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<SyncBatchRecordSchema, SyncBatchRecordSchema, QAfterWhereClause>
+  syncedAtLessThan(DateTime syncedAt, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addWhereClause(
+        IndexWhereClause.between(
+          indexName: r'syncedAt',
+          lower: [],
+          upper: [syncedAt],
+          includeUpper: include,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<SyncBatchRecordSchema, SyncBatchRecordSchema, QAfterWhereClause>
+  syncedAtBetween(
+    DateTime lowerSyncedAt,
+    DateTime upperSyncedAt, {
+    bool includeLower = true,
+    bool includeUpper = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addWhereClause(
+        IndexWhereClause.between(
+          indexName: r'syncedAt',
+          lower: [lowerSyncedAt],
+          includeLower: includeLower,
+          upper: [upperSyncedAt],
+          includeUpper: includeUpper,
+        ),
+      );
+    });
+  }
+}
+
+extension SyncBatchRecordSchemaQueryFilter
+    on
+        QueryBuilder<
+          SyncBatchRecordSchema,
+          SyncBatchRecordSchema,
+          QFilterCondition
+        > {
+  QueryBuilder<
+    SyncBatchRecordSchema,
+    SyncBatchRecordSchema,
+    QAfterFilterCondition
+  >
+  batchIdEqualTo(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(
+          property: r'batchId',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<
+    SyncBatchRecordSchema,
+    SyncBatchRecordSchema,
+    QAfterFilterCondition
+  >
+  batchIdGreaterThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'batchId',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<
+    SyncBatchRecordSchema,
+    SyncBatchRecordSchema,
+    QAfterFilterCondition
+  >
+  batchIdLessThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'batchId',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<
+    SyncBatchRecordSchema,
+    SyncBatchRecordSchema,
+    QAfterFilterCondition
+  >
+  batchIdBetween(
+    String lower,
+    String upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'batchId',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<
+    SyncBatchRecordSchema,
+    SyncBatchRecordSchema,
+    QAfterFilterCondition
+  >
+  batchIdStartsWith(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.startsWith(
+          property: r'batchId',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<
+    SyncBatchRecordSchema,
+    SyncBatchRecordSchema,
+    QAfterFilterCondition
+  >
+  batchIdEndsWith(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.endsWith(
+          property: r'batchId',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<
+    SyncBatchRecordSchema,
+    SyncBatchRecordSchema,
+    QAfterFilterCondition
+  >
+  batchIdContains(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.contains(
+          property: r'batchId',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<
+    SyncBatchRecordSchema,
+    SyncBatchRecordSchema,
+    QAfterFilterCondition
+  >
+  batchIdMatches(String pattern, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.matches(
+          property: r'batchId',
+          wildcard: pattern,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<
+    SyncBatchRecordSchema,
+    SyncBatchRecordSchema,
+    QAfterFilterCondition
+  >
+  batchIdIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'batchId', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<
+    SyncBatchRecordSchema,
+    SyncBatchRecordSchema,
+    QAfterFilterCondition
+  >
+  batchIdIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(property: r'batchId', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<
+    SyncBatchRecordSchema,
+    SyncBatchRecordSchema,
+    QAfterFilterCondition
+  >
+  configuredBatchSizeEqualTo(int value) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'configuredBatchSize', value: value),
+      );
+    });
+  }
+
+  QueryBuilder<
+    SyncBatchRecordSchema,
+    SyncBatchRecordSchema,
+    QAfterFilterCondition
+  >
+  configuredBatchSizeGreaterThan(int value, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'configuredBatchSize',
+          value: value,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<
+    SyncBatchRecordSchema,
+    SyncBatchRecordSchema,
+    QAfterFilterCondition
+  >
+  configuredBatchSizeLessThan(int value, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'configuredBatchSize',
+          value: value,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<
+    SyncBatchRecordSchema,
+    SyncBatchRecordSchema,
+    QAfterFilterCondition
+  >
+  configuredBatchSizeBetween(
+    int lower,
+    int upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'configuredBatchSize',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<
+    SyncBatchRecordSchema,
+    SyncBatchRecordSchema,
+    QAfterFilterCondition
+  >
+  endedAtEqualTo(DateTime value) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'endedAt', value: value),
+      );
+    });
+  }
+
+  QueryBuilder<
+    SyncBatchRecordSchema,
+    SyncBatchRecordSchema,
+    QAfterFilterCondition
+  >
+  endedAtGreaterThan(DateTime value, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'endedAt',
+          value: value,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<
+    SyncBatchRecordSchema,
+    SyncBatchRecordSchema,
+    QAfterFilterCondition
+  >
+  endedAtLessThan(DateTime value, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'endedAt',
+          value: value,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<
+    SyncBatchRecordSchema,
+    SyncBatchRecordSchema,
+    QAfterFilterCondition
+  >
+  endedAtBetween(
+    DateTime lower,
+    DateTime upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'endedAt',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<
+    SyncBatchRecordSchema,
+    SyncBatchRecordSchema,
+    QAfterFilterCondition
+  >
+  errorMessageIsNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNull(property: r'errorMessage'),
+      );
+    });
+  }
+
+  QueryBuilder<
+    SyncBatchRecordSchema,
+    SyncBatchRecordSchema,
+    QAfterFilterCondition
+  >
+  errorMessageIsNotNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNotNull(property: r'errorMessage'),
+      );
+    });
+  }
+
+  QueryBuilder<
+    SyncBatchRecordSchema,
+    SyncBatchRecordSchema,
+    QAfterFilterCondition
+  >
+  errorMessageEqualTo(String? value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(
+          property: r'errorMessage',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<
+    SyncBatchRecordSchema,
+    SyncBatchRecordSchema,
+    QAfterFilterCondition
+  >
+  errorMessageGreaterThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'errorMessage',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<
+    SyncBatchRecordSchema,
+    SyncBatchRecordSchema,
+    QAfterFilterCondition
+  >
+  errorMessageLessThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'errorMessage',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<
+    SyncBatchRecordSchema,
+    SyncBatchRecordSchema,
+    QAfterFilterCondition
+  >
+  errorMessageBetween(
+    String? lower,
+    String? upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'errorMessage',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<
+    SyncBatchRecordSchema,
+    SyncBatchRecordSchema,
+    QAfterFilterCondition
+  >
+  errorMessageStartsWith(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.startsWith(
+          property: r'errorMessage',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<
+    SyncBatchRecordSchema,
+    SyncBatchRecordSchema,
+    QAfterFilterCondition
+  >
+  errorMessageEndsWith(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.endsWith(
+          property: r'errorMessage',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<
+    SyncBatchRecordSchema,
+    SyncBatchRecordSchema,
+    QAfterFilterCondition
+  >
+  errorMessageContains(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.contains(
+          property: r'errorMessage',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<
+    SyncBatchRecordSchema,
+    SyncBatchRecordSchema,
+    QAfterFilterCondition
+  >
+  errorMessageMatches(String pattern, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.matches(
+          property: r'errorMessage',
+          wildcard: pattern,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<
+    SyncBatchRecordSchema,
+    SyncBatchRecordSchema,
+    QAfterFilterCondition
+  >
+  errorMessageIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'errorMessage', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<
+    SyncBatchRecordSchema,
+    SyncBatchRecordSchema,
+    QAfterFilterCondition
+  >
+  errorMessageIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(property: r'errorMessage', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<
+    SyncBatchRecordSchema,
+    SyncBatchRecordSchema,
+    QAfterFilterCondition
+  >
+  idEqualTo(Id value) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'id', value: value),
+      );
+    });
+  }
+
+  QueryBuilder<
+    SyncBatchRecordSchema,
+    SyncBatchRecordSchema,
+    QAfterFilterCondition
+  >
+  idGreaterThan(Id value, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'id',
+          value: value,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<
+    SyncBatchRecordSchema,
+    SyncBatchRecordSchema,
+    QAfterFilterCondition
+  >
+  idLessThan(Id value, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'id',
+          value: value,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<
+    SyncBatchRecordSchema,
+    SyncBatchRecordSchema,
+    QAfterFilterCondition
+  >
+  idBetween(
+    Id lower,
+    Id upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'id',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<
+    SyncBatchRecordSchema,
+    SyncBatchRecordSchema,
+    QAfterFilterCondition
+  >
+  itemCountEqualTo(int value) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'itemCount', value: value),
+      );
+    });
+  }
+
+  QueryBuilder<
+    SyncBatchRecordSchema,
+    SyncBatchRecordSchema,
+    QAfterFilterCondition
+  >
+  itemCountGreaterThan(int value, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'itemCount',
+          value: value,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<
+    SyncBatchRecordSchema,
+    SyncBatchRecordSchema,
+    QAfterFilterCondition
+  >
+  itemCountLessThan(int value, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'itemCount',
+          value: value,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<
+    SyncBatchRecordSchema,
+    SyncBatchRecordSchema,
+    QAfterFilterCondition
+  >
+  itemCountBetween(
+    int lower,
+    int upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'itemCount',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<
+    SyncBatchRecordSchema,
+    SyncBatchRecordSchema,
+    QAfterFilterCondition
+  >
+  startedAtEqualTo(DateTime value) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'startedAt', value: value),
+      );
+    });
+  }
+
+  QueryBuilder<
+    SyncBatchRecordSchema,
+    SyncBatchRecordSchema,
+    QAfterFilterCondition
+  >
+  startedAtGreaterThan(DateTime value, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'startedAt',
+          value: value,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<
+    SyncBatchRecordSchema,
+    SyncBatchRecordSchema,
+    QAfterFilterCondition
+  >
+  startedAtLessThan(DateTime value, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'startedAt',
+          value: value,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<
+    SyncBatchRecordSchema,
+    SyncBatchRecordSchema,
+    QAfterFilterCondition
+  >
+  startedAtBetween(
+    DateTime lower,
+    DateTime upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'startedAt',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<
+    SyncBatchRecordSchema,
+    SyncBatchRecordSchema,
+    QAfterFilterCondition
+  >
+  statusEqualTo(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(
+          property: r'status',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<
+    SyncBatchRecordSchema,
+    SyncBatchRecordSchema,
+    QAfterFilterCondition
+  >
+  statusGreaterThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'status',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<
+    SyncBatchRecordSchema,
+    SyncBatchRecordSchema,
+    QAfterFilterCondition
+  >
+  statusLessThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'status',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<
+    SyncBatchRecordSchema,
+    SyncBatchRecordSchema,
+    QAfterFilterCondition
+  >
+  statusBetween(
+    String lower,
+    String upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'status',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<
+    SyncBatchRecordSchema,
+    SyncBatchRecordSchema,
+    QAfterFilterCondition
+  >
+  statusStartsWith(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.startsWith(
+          property: r'status',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<
+    SyncBatchRecordSchema,
+    SyncBatchRecordSchema,
+    QAfterFilterCondition
+  >
+  statusEndsWith(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.endsWith(
+          property: r'status',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<
+    SyncBatchRecordSchema,
+    SyncBatchRecordSchema,
+    QAfterFilterCondition
+  >
+  statusContains(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.contains(
+          property: r'status',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<
+    SyncBatchRecordSchema,
+    SyncBatchRecordSchema,
+    QAfterFilterCondition
+  >
+  statusMatches(String pattern, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.matches(
+          property: r'status',
+          wildcard: pattern,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<
+    SyncBatchRecordSchema,
+    SyncBatchRecordSchema,
+    QAfterFilterCondition
+  >
+  statusIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'status', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<
+    SyncBatchRecordSchema,
+    SyncBatchRecordSchema,
+    QAfterFilterCondition
+  >
+  statusIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(property: r'status', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<
+    SyncBatchRecordSchema,
+    SyncBatchRecordSchema,
+    QAfterFilterCondition
+  >
+  syncedAtEqualTo(DateTime value) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'syncedAt', value: value),
+      );
+    });
+  }
+
+  QueryBuilder<
+    SyncBatchRecordSchema,
+    SyncBatchRecordSchema,
+    QAfterFilterCondition
+  >
+  syncedAtGreaterThan(DateTime value, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'syncedAt',
+          value: value,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<
+    SyncBatchRecordSchema,
+    SyncBatchRecordSchema,
+    QAfterFilterCondition
+  >
+  syncedAtLessThan(DateTime value, {bool include = false}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'syncedAt',
+          value: value,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<
+    SyncBatchRecordSchema,
+    SyncBatchRecordSchema,
+    QAfterFilterCondition
+  >
+  syncedAtBetween(
+    DateTime lower,
+    DateTime upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'syncedAt',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+        ),
+      );
+    });
+  }
+}
+
+extension SyncBatchRecordSchemaQueryObject
+    on
+        QueryBuilder<
+          SyncBatchRecordSchema,
+          SyncBatchRecordSchema,
+          QFilterCondition
+        > {}
+
+extension SyncBatchRecordSchemaQueryLinks
+    on
+        QueryBuilder<
+          SyncBatchRecordSchema,
+          SyncBatchRecordSchema,
+          QFilterCondition
+        > {}
+
+extension SyncBatchRecordSchemaQuerySortBy
+    on QueryBuilder<SyncBatchRecordSchema, SyncBatchRecordSchema, QSortBy> {
+  QueryBuilder<SyncBatchRecordSchema, SyncBatchRecordSchema, QAfterSortBy>
+  sortByBatchId() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'batchId', Sort.asc);
+    });
+  }
+
+  QueryBuilder<SyncBatchRecordSchema, SyncBatchRecordSchema, QAfterSortBy>
+  sortByBatchIdDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'batchId', Sort.desc);
+    });
+  }
+
+  QueryBuilder<SyncBatchRecordSchema, SyncBatchRecordSchema, QAfterSortBy>
+  sortByConfiguredBatchSize() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'configuredBatchSize', Sort.asc);
+    });
+  }
+
+  QueryBuilder<SyncBatchRecordSchema, SyncBatchRecordSchema, QAfterSortBy>
+  sortByConfiguredBatchSizeDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'configuredBatchSize', Sort.desc);
+    });
+  }
+
+  QueryBuilder<SyncBatchRecordSchema, SyncBatchRecordSchema, QAfterSortBy>
+  sortByEndedAt() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'endedAt', Sort.asc);
+    });
+  }
+
+  QueryBuilder<SyncBatchRecordSchema, SyncBatchRecordSchema, QAfterSortBy>
+  sortByEndedAtDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'endedAt', Sort.desc);
+    });
+  }
+
+  QueryBuilder<SyncBatchRecordSchema, SyncBatchRecordSchema, QAfterSortBy>
+  sortByErrorMessage() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'errorMessage', Sort.asc);
+    });
+  }
+
+  QueryBuilder<SyncBatchRecordSchema, SyncBatchRecordSchema, QAfterSortBy>
+  sortByErrorMessageDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'errorMessage', Sort.desc);
+    });
+  }
+
+  QueryBuilder<SyncBatchRecordSchema, SyncBatchRecordSchema, QAfterSortBy>
+  sortByItemCount() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'itemCount', Sort.asc);
+    });
+  }
+
+  QueryBuilder<SyncBatchRecordSchema, SyncBatchRecordSchema, QAfterSortBy>
+  sortByItemCountDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'itemCount', Sort.desc);
+    });
+  }
+
+  QueryBuilder<SyncBatchRecordSchema, SyncBatchRecordSchema, QAfterSortBy>
+  sortByStartedAt() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'startedAt', Sort.asc);
+    });
+  }
+
+  QueryBuilder<SyncBatchRecordSchema, SyncBatchRecordSchema, QAfterSortBy>
+  sortByStartedAtDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'startedAt', Sort.desc);
+    });
+  }
+
+  QueryBuilder<SyncBatchRecordSchema, SyncBatchRecordSchema, QAfterSortBy>
+  sortByStatus() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'status', Sort.asc);
+    });
+  }
+
+  QueryBuilder<SyncBatchRecordSchema, SyncBatchRecordSchema, QAfterSortBy>
+  sortByStatusDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'status', Sort.desc);
+    });
+  }
+
+  QueryBuilder<SyncBatchRecordSchema, SyncBatchRecordSchema, QAfterSortBy>
+  sortBySyncedAt() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'syncedAt', Sort.asc);
+    });
+  }
+
+  QueryBuilder<SyncBatchRecordSchema, SyncBatchRecordSchema, QAfterSortBy>
+  sortBySyncedAtDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'syncedAt', Sort.desc);
+    });
+  }
+}
+
+extension SyncBatchRecordSchemaQuerySortThenBy
+    on QueryBuilder<SyncBatchRecordSchema, SyncBatchRecordSchema, QSortThenBy> {
+  QueryBuilder<SyncBatchRecordSchema, SyncBatchRecordSchema, QAfterSortBy>
+  thenByBatchId() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'batchId', Sort.asc);
+    });
+  }
+
+  QueryBuilder<SyncBatchRecordSchema, SyncBatchRecordSchema, QAfterSortBy>
+  thenByBatchIdDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'batchId', Sort.desc);
+    });
+  }
+
+  QueryBuilder<SyncBatchRecordSchema, SyncBatchRecordSchema, QAfterSortBy>
+  thenByConfiguredBatchSize() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'configuredBatchSize', Sort.asc);
+    });
+  }
+
+  QueryBuilder<SyncBatchRecordSchema, SyncBatchRecordSchema, QAfterSortBy>
+  thenByConfiguredBatchSizeDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'configuredBatchSize', Sort.desc);
+    });
+  }
+
+  QueryBuilder<SyncBatchRecordSchema, SyncBatchRecordSchema, QAfterSortBy>
+  thenByEndedAt() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'endedAt', Sort.asc);
+    });
+  }
+
+  QueryBuilder<SyncBatchRecordSchema, SyncBatchRecordSchema, QAfterSortBy>
+  thenByEndedAtDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'endedAt', Sort.desc);
+    });
+  }
+
+  QueryBuilder<SyncBatchRecordSchema, SyncBatchRecordSchema, QAfterSortBy>
+  thenByErrorMessage() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'errorMessage', Sort.asc);
+    });
+  }
+
+  QueryBuilder<SyncBatchRecordSchema, SyncBatchRecordSchema, QAfterSortBy>
+  thenByErrorMessageDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'errorMessage', Sort.desc);
+    });
+  }
+
+  QueryBuilder<SyncBatchRecordSchema, SyncBatchRecordSchema, QAfterSortBy>
+  thenById() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'id', Sort.asc);
+    });
+  }
+
+  QueryBuilder<SyncBatchRecordSchema, SyncBatchRecordSchema, QAfterSortBy>
+  thenByIdDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'id', Sort.desc);
+    });
+  }
+
+  QueryBuilder<SyncBatchRecordSchema, SyncBatchRecordSchema, QAfterSortBy>
+  thenByItemCount() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'itemCount', Sort.asc);
+    });
+  }
+
+  QueryBuilder<SyncBatchRecordSchema, SyncBatchRecordSchema, QAfterSortBy>
+  thenByItemCountDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'itemCount', Sort.desc);
+    });
+  }
+
+  QueryBuilder<SyncBatchRecordSchema, SyncBatchRecordSchema, QAfterSortBy>
+  thenByStartedAt() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'startedAt', Sort.asc);
+    });
+  }
+
+  QueryBuilder<SyncBatchRecordSchema, SyncBatchRecordSchema, QAfterSortBy>
+  thenByStartedAtDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'startedAt', Sort.desc);
+    });
+  }
+
+  QueryBuilder<SyncBatchRecordSchema, SyncBatchRecordSchema, QAfterSortBy>
+  thenByStatus() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'status', Sort.asc);
+    });
+  }
+
+  QueryBuilder<SyncBatchRecordSchema, SyncBatchRecordSchema, QAfterSortBy>
+  thenByStatusDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'status', Sort.desc);
+    });
+  }
+
+  QueryBuilder<SyncBatchRecordSchema, SyncBatchRecordSchema, QAfterSortBy>
+  thenBySyncedAt() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'syncedAt', Sort.asc);
+    });
+  }
+
+  QueryBuilder<SyncBatchRecordSchema, SyncBatchRecordSchema, QAfterSortBy>
+  thenBySyncedAtDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'syncedAt', Sort.desc);
+    });
+  }
+}
+
+extension SyncBatchRecordSchemaQueryWhereDistinct
+    on QueryBuilder<SyncBatchRecordSchema, SyncBatchRecordSchema, QDistinct> {
+  QueryBuilder<SyncBatchRecordSchema, SyncBatchRecordSchema, QDistinct>
+  distinctByBatchId({bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'batchId', caseSensitive: caseSensitive);
+    });
+  }
+
+  QueryBuilder<SyncBatchRecordSchema, SyncBatchRecordSchema, QDistinct>
+  distinctByConfiguredBatchSize() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'configuredBatchSize');
+    });
+  }
+
+  QueryBuilder<SyncBatchRecordSchema, SyncBatchRecordSchema, QDistinct>
+  distinctByEndedAt() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'endedAt');
+    });
+  }
+
+  QueryBuilder<SyncBatchRecordSchema, SyncBatchRecordSchema, QDistinct>
+  distinctByErrorMessage({bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'errorMessage', caseSensitive: caseSensitive);
+    });
+  }
+
+  QueryBuilder<SyncBatchRecordSchema, SyncBatchRecordSchema, QDistinct>
+  distinctByItemCount() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'itemCount');
+    });
+  }
+
+  QueryBuilder<SyncBatchRecordSchema, SyncBatchRecordSchema, QDistinct>
+  distinctByStartedAt() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'startedAt');
+    });
+  }
+
+  QueryBuilder<SyncBatchRecordSchema, SyncBatchRecordSchema, QDistinct>
+  distinctByStatus({bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'status', caseSensitive: caseSensitive);
+    });
+  }
+
+  QueryBuilder<SyncBatchRecordSchema, SyncBatchRecordSchema, QDistinct>
+  distinctBySyncedAt() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'syncedAt');
+    });
+  }
+}
+
+extension SyncBatchRecordSchemaQueryProperty
+    on
+        QueryBuilder<
+          SyncBatchRecordSchema,
+          SyncBatchRecordSchema,
+          QQueryProperty
+        > {
+  QueryBuilder<SyncBatchRecordSchema, int, QQueryOperations> idProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'id');
+    });
+  }
+
+  QueryBuilder<SyncBatchRecordSchema, String, QQueryOperations>
+  batchIdProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'batchId');
+    });
+  }
+
+  QueryBuilder<SyncBatchRecordSchema, int, QQueryOperations>
+  configuredBatchSizeProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'configuredBatchSize');
+    });
+  }
+
+  QueryBuilder<SyncBatchRecordSchema, DateTime, QQueryOperations>
+  endedAtProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'endedAt');
+    });
+  }
+
+  QueryBuilder<SyncBatchRecordSchema, String?, QQueryOperations>
+  errorMessageProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'errorMessage');
+    });
+  }
+
+  QueryBuilder<SyncBatchRecordSchema, int, QQueryOperations>
+  itemCountProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'itemCount');
+    });
+  }
+
+  QueryBuilder<SyncBatchRecordSchema, DateTime, QQueryOperations>
+  startedAtProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'startedAt');
+    });
+  }
+
+  QueryBuilder<SyncBatchRecordSchema, String, QQueryOperations>
+  statusProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'status');
+    });
+  }
+
+  QueryBuilder<SyncBatchRecordSchema, DateTime, QQueryOperations>
+  syncedAtProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'syncedAt');
+    });
+  }
+}

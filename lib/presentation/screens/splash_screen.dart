@@ -5,6 +5,8 @@ import '../../core/services/orientation_service.dart';
 import '../../core/services/secure_storage_service.dart';
 import '../../core/services/device_info_service.dart';
 import '../../core/network/dio_client.dart';
+import '../../data/local/isar_database_manager.dart';
+import '../../domain/models/screen_config.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -48,10 +50,24 @@ class _SplashScreenState extends State<SplashScreen> {
             (bodyData.containsKey('screenToken') && bodyData['screenToken'] != null && bodyData['screenToken'].toString().isNotEmpty);
 
         if (paired) {
-          await secureStorage.saveScreenCredentials(
-            bodyData['screenId'].toString(),
-            bodyData['screenToken'].toString(),
-          );
+          final screenId = bodyData['screenId'].toString();
+          final screenToken = bodyData['screenToken'].toString();
+          await secureStorage.saveScreenCredentials(screenId, screenToken);
+          final configMap = bodyData['config'];
+          if (configMap is Map) {
+            final batchSize =
+                (configMap['metricsUploadBatchSize'] as num?)?.toInt() ?? 50;
+            final heartbeatSec =
+                (configMap['heartbeatIntervalSeconds'] as num?)?.toInt() ?? 60;
+            await IsarDatabaseManager.saveConfig(
+              ScreenConfig(
+                screenId: screenId,
+                screenToken: screenToken,
+                heartbeatIntervalSeconds: heartbeatSec,
+                metricsUploadBatchSize: batchSize.clamp(1, 500),
+              ),
+            );
+          }
           final orientation = OrientationService.extractFromPayload(bodyData);
           await OrientationService.applyOrientation(orientation);
           isPaired = true;

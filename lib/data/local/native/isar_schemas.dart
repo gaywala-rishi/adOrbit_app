@@ -51,3 +51,21 @@ class ContentPlayLogSchema {
   bool completed = true;
   String? errorMessage;
 }
+
+@collection
+class SyncBatchRecordSchema {
+  Id id = Isar.autoIncrement;
+
+  late String batchId;
+  late String status; // 'resolved'
+  late int itemCount;
+  late int configuredBatchSize;
+
+  late DateTime startedAt;
+  late DateTime endedAt;
+
+  @Index()
+  late DateTime syncedAt;
+
+  String? errorMessage;
+}

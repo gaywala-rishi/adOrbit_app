@@ -10,6 +10,7 @@ import '../../core/network/dio_client.dart';
 import '../../domain/models/layout_config.dart';
 import '../../domain/models/playlist_content.dart';
 import '../../data/local/isar_database_manager.dart';
+import '../../data/local/metrics_buffer_manager.dart';
 import '../widgets/multi_zone_presenter.dart';
 import '../widgets/diagnostics_hud.dart';
 import '../widgets/system_marketing_video_player.dart';
@@ -119,6 +120,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
           await secureStorage.saveCachedLayout(responseData);
           await _parseAndDisplaySchedule(responseData, secureStorage);
         }
+        unawaited(_syncRemoteConfig(screenId, secureStorage));
+        unawaited(MetricsBufferManager().syncMetrics());
       }
     } on DioException catch (e) {
       if (e.response?.statusCode == 401 || e.response?.statusCode == 403 || e.response?.statusCode == 404) {
@@ -167,6 +170,32 @@ class _PlayerScreenState extends State<PlayerScreen> {
           _isLoading = false;
         });
       }
+    }
+  }
+
+  Future<void> _syncRemoteConfig(
+    String screenId,
+    SecureStorageService secureStorage,
+  ) async {
+    try {
+      final response = await _dioClient.dio.get('/android/screens/$screenId/config');
+      if (response.statusCode == 200 && response.data is Map) {
+        final data = response.data['data'];
+        if (data is Map && data['config'] is Map) {
+          final batchSize =
+              (data['config']['metricsUploadBatchSize'] as num?)?.toInt();
+          if (batchSize != null && batchSize >= 1) {
+            await IsarDatabaseManager.updateMetricsBatchSize(
+              batchSize,
+              screenId: screenId,
+              screenToken: await secureStorage.getScreenToken(),
+            );
+            MetricsBufferManager.syncStateVersion.value++;
+          }
+        }
+      }
+    } catch (_) {
+      // Non-critical background config refresh
     }
   }
 
