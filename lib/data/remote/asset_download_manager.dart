@@ -17,6 +17,7 @@ class AssetDownloadManager {
   static bool _permissionChecked = false;
   static final ValueNotifier<int> systemAssetsVersion = ValueNotifier<int>(0);
   static bool _isSyncingSystemAssets = false;
+  static final Set<String> _inFlightUrlDownloads = <String>{};
   
   // Semaphore-like control for concurrency
   int _activeDownloads = 0;
@@ -49,6 +50,87 @@ class AssetDownloadManager {
 
     baseDir ??= (await getDownloadsDirectory()) ?? (await getApplicationSupportDirectory());
     return Directory('${baseDir.path}${Platform.pathSeparator}$_assetsFolderName');
+  }
+
+  static String _fileNameForUrl(String url, String fallbackId) {
+    final parsedUri = Uri.tryParse(url);
+    final rawName = (parsedUri != null && parsedUri.pathSegments.isNotEmpty)
+        ? parsedUri.pathSegments.last
+        : url.split('/').last;
+    return rawName.isNotEmpty ? rawName : '$fallbackId.bin';
+  }
+
+  /// Returns the local cached file path for [url] if it already exists on disk.
+  static Future<String?> getCachedFilePathForUrl(
+    String url, {
+    String fallbackId = 'asset',
+  }) async {
+    if (url.trim().isEmpty) return null;
+    try {
+      final assetsDir = await getAssetsDirectory();
+      final savePath =
+          '${assetsDir.path}${Platform.pathSeparator}${_fileNameForUrl(url, fallbackId)}';
+      final file = File(savePath);
+      if (await file.exists() && await file.length() > 0) {
+        return savePath;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  /// Pre-caches future/dayparted offline manifest assets onto disk without
+  /// adding inactive items to the active Isar playback list.
+  Future<void> syncManifestMedia(List<PlaylistContent> manifestItems) async {
+    for (final item in manifestItems) {
+      if (item.type == 'youtube_url' || item.url.trim().isEmpty) continue;
+      final existing = await getCachedFilePathForUrl(
+        item.url,
+        fallbackId: item.contentId,
+      );
+      if (existing != null || _inFlightUrlDownloads.contains(item.url)) {
+        continue;
+      }
+      while (_activeDownloads >= maxConcurrentDownloads) {
+        await Future.delayed(const Duration(seconds: 1));
+      }
+      _downloadUrlToDisk(item.url, item.contentId);
+    }
+  }
+
+  Future<void> _downloadUrlToDisk(String url, String contentId) async {
+    if (_inFlightUrlDownloads.contains(url)) return;
+    _inFlightUrlDownloads.add(url);
+    _activeDownloads++;
+    try {
+      final assetsDir = await getAssetsDirectory();
+      if (!await assetsDir.exists()) {
+        await assetsDir.create(recursive: true);
+      }
+      final fileName = _fileNameForUrl(url, contentId);
+      final savePath = '${assetsDir.path}${Platform.pathSeparator}$fileName';
+      final file = File(savePath);
+      if (await file.exists() && await file.length() > 0) {
+        return;
+      }
+      final tempPath = '$savePath.tmp';
+      final tempFile = File(tempPath);
+      if (await tempFile.exists()) {
+        await tempFile.delete();
+      }
+      await _dio.download(url, tempPath);
+      if (await tempFile.exists() && await tempFile.length() > 0) {
+        if (await file.exists()) await file.delete();
+        await tempFile.rename(savePath);
+        debugPrint('[AssetDownloadManager] Pre-cached upcoming media: $savePath');
+      } else if (await tempFile.exists()) {
+        await tempFile.delete();
+      }
+    } catch (e) {
+      debugPrint('[AssetDownloadManager] Manifest media prefetch failed ($url): $e');
+    } finally {
+      _inFlightUrlDownloads.remove(url);
+      _activeDownloads--;
+    }
   }
 
   Future<void> syncAssets() async {

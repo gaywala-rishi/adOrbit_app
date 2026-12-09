@@ -15,6 +15,7 @@ import '../widgets/multi_zone_presenter.dart';
 import '../widgets/diagnostics_hud.dart';
 import '../widgets/system_marketing_video_player.dart';
 import '../../core/services/orientation_service.dart';
+import '../../core/services/offline_schedule_evaluator.dart';
 import '../../core/services/playing_content_notifier.dart';
 import '../../core/services/socket_service.dart';
 import '../../core/services/playlist_update_notifier.dart';
@@ -117,6 +118,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
       if (response.statusCode == 200) {
         final responseData = response.data;
         if (responseData is Map<String, dynamic>) {
+          responseData['_offlineCachedAtUtcMs'] =
+              DateTime.now().toUtc().millisecondsSinceEpoch;
           await secureStorage.saveCachedLayout(responseData);
           await _parseAndDisplaySchedule(responseData, secureStorage);
         }
@@ -136,11 +139,15 @@ class _PlayerScreenState extends State<PlayerScreen> {
         return;
       }
 
-      // Offline fallback: try loading from cache
+      // Offline fallback: try loading from cache and re-evaluating local calendar/time rules
       final cachedJson = await secureStorage.getCachedLayout();
       if (cachedJson != null) {
-        debugPrint('[PlayerScreen] Offline mode: loading cached layout configuration');
-        await _parseAndDisplaySchedule(cachedJson, secureStorage);
+        debugPrint('[PlayerScreen] Offline mode: evaluating cached offline manifest');
+        await _parseAndDisplaySchedule(
+          cachedJson,
+          secureStorage,
+          fromOfflineCache: true,
+        );
         return;
       }
       
@@ -212,9 +219,31 @@ class _PlayerScreenState extends State<PlayerScreen> {
     });
   }
 
-  Future<void> _parseAndDisplaySchedule(Map<String, dynamic> responseData, SecureStorageService secureStorage) async {
+  Future<void> _parseAndDisplaySchedule(
+    Map<String, dynamic> responseData,
+    SecureStorageService secureStorage, {
+    bool fromOfflineCache = false,
+  }) async {
+    final offlineManifest = OfflineScheduleEvaluator.extractManifest(responseData);
+    if (offlineManifest != null) {
+      final prefetchItems =
+          OfflineScheduleEvaluator.extractAllManifestContents(offlineManifest);
+      if (prefetchItems.isNotEmpty) {
+        unawaited(AssetDownloadManager().syncManifestMedia(prefetchItems));
+      }
+    }
+
     Map<String, dynamic>? schedule;
-    if (responseData.containsKey('data') && responseData['data'] is Map<String, dynamic> && responseData['data'].containsKey('schedule')) {
+    if (fromOfflineCache && offlineManifest != null) {
+      final wallNow = OfflineScheduleEvaluator.computeServerWallTime(
+        manifest: offlineManifest,
+        cachedRoot: responseData,
+      );
+      schedule = OfflineScheduleEvaluator.buildEvaluatedSchedulePayload(
+        manifest: offlineManifest,
+        wallNow: wallNow,
+      );
+    } else if (responseData.containsKey('data') && responseData['data'] is Map<String, dynamic> && responseData['data'].containsKey('schedule')) {
       schedule = responseData['data']['schedule'] as Map<String, dynamic>?;
     } else if (responseData.containsKey('schedule')) {
       schedule = responseData['schedule'] as Map<String, dynamic>?;
@@ -273,28 +302,47 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
     List<PlaylistContent> allContents = [];
     
-    regionsData.forEach((regionId, regionObj) {
+    for (final entry in regionsData.entries) {
+      final regionId = entry.key;
+      final regionObj = entry.value;
       if (regionObj is Map<String, dynamic> && regionObj.containsKey('items')) {
         final list = regionObj['items'] as List? ?? [];
         int order = 0;
         for (var item in list) {
           final contentId = item['contentId']?.toString() ?? '';
+          final url = item['url']?.toString() ?? '';
+          final type = item['contentType']?.toString() ?? 'image';
           final existing = existingMap[contentId];
+          String? localPath = existing?.localPath;
+          bool isDownloaded = existing?.isDownloaded ?? false;
+          if ((!isDownloaded || localPath == null) &&
+              type != 'youtube_url' &&
+              url.isNotEmpty) {
+            final prefetchedPath =
+                await AssetDownloadManager.getCachedFilePathForUrl(
+              url,
+              fallbackId: contentId,
+            );
+            if (prefetchedPath != null) {
+              localPath = prefetchedPath;
+              isDownloaded = true;
+            }
+          }
           allContents.add(PlaylistContent(
             contentId: contentId,
-            url: item['url']?.toString() ?? '',
-            type: item['contentType']?.toString() ?? 'image',
+            url: url,
+            type: type,
             durationSeconds: (item['durationSeconds'] as num?)?.toInt() ?? 30,
             regionId: regionId,
             order: order++,
-            isDownloaded: existing?.isDownloaded ?? false,
-            localPath: existing?.localPath,
+            isDownloaded: isDownloaded,
+            localPath: localPath,
             campaignId: item['campaignId']?.toString(),
             scheduleId: scheduleId,
           ));
         }
       }
-    });
+    }
 
     if (allContents.isEmpty) {
       await _activateMarketingFallback();

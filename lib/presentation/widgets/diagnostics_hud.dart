@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import '../../core/services/device_info_service.dart';
+import '../../core/services/offline_schedule_evaluator.dart';
 import '../../core/services/orientation_service.dart';
 import '../../core/services/playing_content_notifier.dart';
 import '../../core/services/screen_update_notifier.dart';
@@ -369,11 +370,16 @@ class _DiagnosticsHUDState extends State<DiagnosticsHUD> with SingleTickerProvid
         if (response.statusCode == 200) {
           final responseData = response.data;
           if (responseData is Map<String, dynamic>) {
+            responseData['_offlineCachedAtUtcMs'] =
+                DateTime.now().toUtc().millisecondsSinceEpoch;
             await secureStorage.saveCachedLayout(responseData);
 
             final rawOrientation =
                 OrientationService.extractFromPayload(responseData);
             await OrientationService.applyOrientation(rawOrientation);
+
+            final offlineManifest =
+                OfflineScheduleEvaluator.extractManifest(responseData);
 
             // Extract schedule data
             Map<String, dynamic>? schedule;
@@ -388,6 +394,16 @@ class _DiagnosticsHUDState extends State<DiagnosticsHUD> with SingleTickerProvid
             // On manual sync, remove all previously downloaded media before re-caching active campaign & system media
             if (forceRefreshMedia) {
               await AssetDownloadManager.clearAllCachedAssets();
+            }
+
+            if (offlineManifest != null) {
+              final manifestItems =
+                  OfflineScheduleEvaluator.extractAllManifestContents(
+                offlineManifest,
+              );
+              if (manifestItems.isNotEmpty) {
+                unawaited(AssetDownloadManager().syncManifestMedia(manifestItems));
+              }
             }
 
             if (schedule != null) {
